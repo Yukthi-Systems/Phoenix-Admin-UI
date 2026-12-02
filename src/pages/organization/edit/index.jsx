@@ -37,6 +37,8 @@ import StepperFormLayout from "@/components/layouts/FormLayout";
 import OrganizationDetailsStep from "./steps/OrgDetailsStep";
 import BranchesStep from "./steps/BranchesStep";
 import ContactsStep from "./steps/ContactsStep";
+import { getBranchesError } from "@/utils/branchValidation";
+import { getContactsError } from "../add/contactValidation";
 import { selectedOrganizationAtom, userInfoAtom } from "@/store/userInfo";
 
 const STEPS = [
@@ -171,9 +173,31 @@ const EditOrganization = () => {
       return false;
     }
 
+    if (stepId === "branches") {
+      const branchesError = getBranchesError(
+        getValues("details.branches"),
+        branchKeys,
+      );
+      if (branchesError) {
+        toast("error", branchesError);
+        return false;
+      }
+    }
+
     if (stepId === "contacts" && contactKeys.length === 0) {
       toast("error", "At least one contact is required");
       return false;
+    }
+
+    if (stepId === "contacts") {
+      const contactsError = getContactsError(
+        getValues("details.contact_info"),
+        contactKeys,
+      );
+      if (contactsError) {
+        toast("error", contactsError);
+        return false;
+      }
     }
 
     if (fieldsToValidate.length === 0) return true;
@@ -232,8 +256,26 @@ const EditOrganization = () => {
       return;
     }
 
+    const branchesError = getBranchesError(
+      formData.details?.branches,
+      branchKeys,
+    );
+    if (branchesError) {
+      toast("error", branchesError);
+      return;
+    }
+
     if (contactKeys.length === 0) {
       toast("error", "At least one contact is required");
+      return;
+    }
+
+    const contactsError = getContactsError(
+      formData.details?.contact_info,
+      contactKeys,
+    );
+    if (contactsError) {
+      toast("error", contactsError);
       return;
     }
 

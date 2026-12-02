@@ -16,6 +16,7 @@
  */
 
 import * as yup from "yup";
+import { getBranchesError } from "@/utils/branchValidation";
 
 export const organizationFormSchema = yup.object().shape({
   activate: yup.boolean().required("Status is required"),
@@ -118,36 +119,13 @@ export const organizationFormSchema = yup.object().shape({
       .url("Invalid website URL")
       .max(2048, "Website URL must not exceed 2048 characters"),
 
-    branches: yup
-      .object()
-      .test(
-        "all-branches-have-required-fields",
-        "Each branch must have Name, Address Line One, City, State, Country, and Pincode",
-        function (value) {
-          if (!value || typeof value !== "object") return false;
-          return Object.values(value).every(
-            (branch) =>
-              typeof branch?.name === "string" &&
-              branch.name.trim() !== "" &&
-              branch.name.length <= 100 &&
-              typeof branch?.address_one === "string" &&
-              branch.address_one.trim() !== "" &&
-              branch.address_one.length <= 200 &&
-              typeof branch?.city === "string" &&
-              branch.city.trim() !== "" &&
-              branch.city.length <= 100 &&
-              typeof branch?.state === "string" &&
-              branch.state.trim() !== "" &&
-              branch.state.length <= 100 &&
-              typeof branch?.country === "string" &&
-              branch.country.trim() !== "" &&
-              branch.country.length <= 100 &&
-              typeof branch?.pincode === "string" &&
-              branch.pincode.trim() !== "" &&
-              branch.pincode.length <= 20,
-          );
-        },
-      ),
+    branches: yup.object().test("valid-branches", function (value) {
+      if (!value || typeof value !== "object") {
+        return this.createError({ message: "At least one branch is required" });
+      }
+      const error = getBranchesError(value);
+      return error ? this.createError({ message: error }) : true;
+    }),
 
     contact_info: yup
       .object()

@@ -34,6 +34,8 @@ import StepperFormLayout from "@/components/layouts/FormLayout";
 import OrganizationDetailsStep from "./steps/OrgDetailsStep";
 import BranchesStep from "./steps/BranchesStep";
 import ContactsStep from "./steps/ContactsStep";
+import { getBranchesError } from "@/utils/branchValidation";
+import { getContactsError } from "./contactValidation";
 import PreviewStep from "./steps/PreviewStep";
 import { parentOrgAtom, selectedOrganizationAtom } from "@/store/userInfo";
 
@@ -139,8 +141,7 @@ const AddOrganization = () => {
         email_service_enabled: parentOrgDetails.email_service_enabled ?? false,
         chat_service_enabled: parentOrgDetails.chat_service_enabled ?? false,
         file_service_enabled: parentOrgDetails.file_service_enabled ?? false,
-        tasks_service_enabled:
-          parentOrgDetails.tasks_service_enabled ?? false,
+        tasks_service_enabled: parentOrgDetails.tasks_service_enabled ?? false,
       }
     : parentOrg;
 
@@ -211,10 +212,32 @@ const AddOrganization = () => {
       return false;
     }
 
+    if (stepId === "branches") {
+      const branchesError = getBranchesError(
+        getValues("details.branches"),
+        branchKeys,
+      );
+      if (branchesError) {
+        toast("error", branchesError);
+        return false;
+      }
+    }
+
     // Custom validation for contacts step
     if (stepId === "contacts" && contactKeys.length === 0) {
       toast("error", "At least one contact is required");
       return false;
+    }
+
+    if (stepId === "contacts") {
+      const contactsError = getContactsError(
+        getValues("details.contact_info"),
+        contactKeys,
+      );
+      if (contactsError) {
+        toast("error", contactsError);
+        return false;
+      }
     }
 
     if (fieldsToValidate.length === 0) return true;
@@ -291,8 +314,26 @@ const AddOrganization = () => {
       return;
     }
 
+    const branchesError = getBranchesError(
+      formData.details?.branches,
+      branchKeys,
+    );
+    if (branchesError) {
+      toast("error", branchesError);
+      return;
+    }
+
     if (contactKeys.length === 0) {
       toast("error", "At least one contact is required");
+      return;
+    }
+
+    const contactsError = getContactsError(
+      formData.details?.contact_info,
+      contactKeys,
+    );
+    if (contactsError) {
+      toast("error", contactsError);
       return;
     }
 

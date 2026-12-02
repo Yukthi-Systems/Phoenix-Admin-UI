@@ -18,6 +18,13 @@
 import { ALLOWED_EXTENSIONS, GLOBAL_BLOCKED } from "./blockedFileTypes";
 import { generateSecretCode } from "@/utils/secretCode";
 import {
+  validateBranchName,
+  validateAddressLine,
+  validatePlace,
+  validatePincode,
+  normalizeImportCountry,
+} from "@/utils/branchValidation";
+import {
   EMPLOYEE_ID_MAX_LENGTH,
   EMPLOYEE_ID_MESSAGE,
   EMPLOYEE_ID_REGEX,
@@ -72,6 +79,13 @@ const validateRequiredUUID = (fieldLabel) => (value) => {
 const NAME_CHARS_REGEX = /^[a-zA-Z0-9 _-]+$/;
 const NAME_CHARS_MESSAGE =
   "can only contain letters, numbers, spaces, hyphens, and underscores";
+
+// For field validators built on message-returning checks (e.g.
+// utils/branchValidation.js): throw the message, otherwise pass the value on.
+const throwIf = (errorMessage, value) => {
+  if (errorMessage) throw new Error(errorMessage);
+  return typeof value === "string" ? value.trim() : value;
+};
 
 export const IMPORT_FIELD_MAPPINGS = {
   cautions: [
@@ -3683,6 +3697,7 @@ export const IMPORT_FIELD_MAPPINGS = {
       width: 25,
       sampleValue: "Head Office",
       sampleValue2: "Regional Office",
+      validate: (value) => throwIf(validateBranchName(value), value),
     },
     {
       key: "details.branches.branch_1.address_one",
@@ -3693,6 +3708,14 @@ export const IMPORT_FIELD_MAPPINGS = {
       width: 30,
       sampleValue: "123 Main Street",
       sampleValue2: "456 Market Street",
+      validate: (value) =>
+        throwIf(
+          validateAddressLine(value, {
+            required: true,
+            label: "Address line 1",
+          }),
+          value,
+        ),
     },
     {
       key: "details.branches.branch_1.address_two",
@@ -3703,6 +3726,14 @@ export const IMPORT_FIELD_MAPPINGS = {
       width: 25,
       sampleValue: "Suite 400",
       sampleValue2: "",
+      validate: (value) =>
+        throwIf(
+          validateAddressLine(value, {
+            required: false,
+            label: "Address line 2",
+          }),
+          value,
+        ),
     },
     {
       key: "details.branches.branch_1.city",
@@ -3713,6 +3744,7 @@ export const IMPORT_FIELD_MAPPINGS = {
       width: 18,
       sampleValue: "New York",
       sampleValue2: "San Francisco",
+      validate: (value) => throwIf(validatePlace(value, "City"), value),
     },
     {
       key: "details.branches.branch_1.state",
@@ -3721,8 +3753,9 @@ export const IMPORT_FIELD_MAPPINGS = {
       type: "string",
       required: true,
       width: 18,
-      sampleValue: "NY",
-      sampleValue2: "CA",
+      sampleValue: "New York",
+      sampleValue2: "California",
+      validate: (value) => throwIf(validatePlace(value, "State"), value),
     },
     {
       key: "details.branches.branch_1.country",
@@ -3731,8 +3764,10 @@ export const IMPORT_FIELD_MAPPINGS = {
       type: "string",
       required: true,
       width: 18,
-      sampleValue: "USA",
-      sampleValue2: "USA",
+      sampleValue: "United States",
+      sampleValue2: "United States",
+      // Normalized to the wizard dropdown's country names (accepts ISO codes)
+      validate: (value) => normalizeImportCountry(value),
     },
     {
       key: "details.branches.branch_1.pincode",
@@ -3743,6 +3778,7 @@ export const IMPORT_FIELD_MAPPINGS = {
       width: 15,
       sampleValue: "10001",
       sampleValue2: "94105",
+      validate: (value) => throwIf(validatePincode(value), value),
     },
     // Contact is only mandatory for admins with CRM access - the actual
     // `required` flag here gets toggled per-import by
@@ -3823,14 +3859,19 @@ export const IMPORT_FIELD_MAPPINGS = {
             "Contact Name is required when other Contact fields are filled in",
           );
         }
+
+        // least a phone number or an email.
+        if (contact?.name && !contact.email && !contact.phone) {
+          throw new Error(
+            "Contact needs at least a Contact Phone or a Contact Email",
+          );
+        }
         return value;
       },
     },
   ],
 };
 
-// Contact is only mandatory for admins with CRM access (mirrors the manual
-// "Add Organization" wizard's `crm:service:view` gate) - build the field
 // mapping for the import modal from this rather than the static array above.
 export const getOrganizationImportFieldMapping = (hasCrmPermission = false) =>
   IMPORT_FIELD_MAPPINGS.organizations.map((field) =>

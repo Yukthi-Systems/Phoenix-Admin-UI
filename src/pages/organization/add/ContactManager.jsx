@@ -21,6 +21,12 @@ import { Input, InputOnly } from "@/components/common/Inputs";
 import { useToastify } from "@/hooks/useToastify";
 import { nanoid } from "nanoid";
 import PhoneInput, { PhoneInputOnly } from "@/components/common/PhoneInput";
+import {
+  CONTACT_PHONE_OR_EMAIL_MESSAGE,
+  EMAIL_REGEX,
+  contactHasPhoneOrEmail,
+  getContactsError,
+} from "./contactValidation";
 
 const ContactManager = ({
   contactKeys,
@@ -50,8 +56,21 @@ const ContactManager = ({
       return;
     }
 
+    if (!contactHasPhoneOrEmail(newContact)) {
+      toast("error", CONTACT_PHONE_OR_EMAIL_MESSAGE);
+      return;
+    }
+
     if (newContact.phone && !/^\+?\d{1,15}$/.test(newContact.phone)) {
       toast("error", "Phone number must be in international format");
+      return;
+    }
+
+    if (
+      newContact.email?.trim() &&
+      !EMAIL_REGEX.test(newContact.email.trim())
+    ) {
+      toast("error", "Invalid email address");
       return;
     }
 
@@ -69,6 +88,16 @@ const ContactManager = ({
   };
 
   const saveContact = (id) => {
+    // Inline edits write straight into the form, so re-check the same rules
+    // as Add Contact before leaving edit mode.
+    const error = getContactsError(
+      { [id]: getValues(`details.contact_info.${id}`) },
+      [id],
+    );
+    if (error) {
+      toast("error", error);
+      return;
+    }
     setEditingContact(null);
     toast("success", "Contact updated successfully");
   };
@@ -81,7 +110,11 @@ const ContactManager = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-left">
+      <p className="text-muted-foreground text-sm -mb-1">
+        Each contact needs a name and at least a phone number or an email.
+      </p>
+
       {/* Contact Form */}
       <div className="bg-muted/10 grid grid-cols-1 gap-4 rounded-md p-4 md:grid-cols-2 xl:grid-cols-3">
         <InputOnly
@@ -151,25 +184,25 @@ const ContactManager = ({
 
       {/* Contact Table */}
       <div className="overflow-x-auto">
-        <table className="border-border min-w-full rounded-lg border">
+        <table className="border-border w-full min-w-[720px] table-fixed rounded-lg border">
           <thead>
             <tr className="bg-muted/20">
-              <th className="text-card-foreground border-border border-r border-b p-2 text-center text-sm font-medium">
+              <th className="text-card-foreground border-border w-[20%] border-r border-b px-3 py-2 text-left text-sm font-medium">
                 Name
               </th>
-              <th className="text-card-foreground border-border border-r border-b p-2 text-center text-sm font-medium">
+              <th className="text-card-foreground border-border w-[18%] border-r border-b px-3 py-2 text-left text-sm font-medium">
                 Phone
               </th>
-              <th className="text-card-foreground border-border border-r border-b p-2 text-center text-sm font-medium">
+              <th className="text-card-foreground border-border w-[26%] border-r border-b px-3 py-2 text-left text-sm font-medium">
                 Email
               </th>
-              <th className="text-card-foreground border-border border-r border-b p-2 text-center text-sm font-medium">
+              <th className="text-card-foreground border-border w-[14%] border-r border-b px-3 py-2 text-left text-sm font-medium">
                 Type
               </th>
-              <th className="text-card-foreground border-border border-r border-b p-2 text-center text-sm font-medium">
+              <th className="text-card-foreground border-border w-[22%] border-r border-b px-3 py-2 text-left text-sm font-medium">
                 Notes
               </th>
-              <th className="text-card-foreground border-border w-24 border-b p-2 text-sm font-medium">
+              <th className="text-card-foreground border-border w-24 border-b px-3 py-2 text-center text-sm font-medium">
                 Actions
               </th>
             </tr>
@@ -177,7 +210,7 @@ const ContactManager = ({
           <tbody>
             {contactKeys.map((id) => (
               <tr key={id} className="border-border hover:bg-muted/10 border-b">
-                <td className="border-border border-r p-2">
+                <td className="border-border border-r px-3 py-2 align-middle">
                   {editingContact === id ? (
                     <Input
                       name={`details.contact_info.${id}.name`}
@@ -186,12 +219,12 @@ const ContactManager = ({
                       hideLabel
                     />
                   ) : (
-                    <div className="p-2">
+                    <div className="text-sm break-words">
                       {getValues(`details.contact_info.${id}.name`) || "-"}
                     </div>
                   )}
                 </td>
-                <td className="border-border border-r p-2">
+                <td className="border-border border-r px-3 py-2 align-middle">
                   {editingContact === id ? (
                     <Input
                       name={`details.contact_info.${id}.phone`}
@@ -201,12 +234,12 @@ const ContactManager = ({
                       type="tel"
                     />
                   ) : (
-                    <div className="p-2">
+                    <div className="text-sm break-words">
                       {getValues(`details.contact_info.${id}.phone`) || "-"}
                     </div>
                   )}
                 </td>
-                <td className="border-border border-r p-2">
+                <td className="border-border border-r px-3 py-2 align-middle">
                   {editingContact === id ? (
                     <Input
                       name={`details.contact_info.${id}.email`}
@@ -215,12 +248,12 @@ const ContactManager = ({
                       hideLabel
                     />
                   ) : (
-                    <div className="p-2">
+                    <div className="text-sm break-words">
                       {getValues(`details.contact_info.${id}.email`) || "-"}
                     </div>
                   )}
                 </td>
-                <td className="border-border border-r p-2">
+                <td className="border-border border-r px-3 py-2 align-middle">
                   {editingContact === id ? (
                     <Input
                       name={`details.contact_info.${id}.type`}
@@ -229,12 +262,12 @@ const ContactManager = ({
                       hideLabel
                     />
                   ) : (
-                    <div className="p-2">
+                    <div className="text-sm break-words">
                       {getValues(`details.contact_info.${id}.type`) || "-"}
                     </div>
                   )}
                 </td>
-                <td className="border-border border-r p-2">
+                <td className="border-border border-r px-3 py-2 align-middle">
                   {editingContact === id ? (
                     <Input
                       name={`details.contact_info.${id}.notes`}
@@ -243,12 +276,12 @@ const ContactManager = ({
                       hideLabel
                     />
                   ) : (
-                    <div className="p-2">
+                    <div className="text-sm break-words">
                       {getValues(`details.contact_info.${id}.notes`) || "-"}
                     </div>
                   )}
                 </td>
-                <td className="p-2 text-center">
+                <td className="px-3 py-2 text-center align-middle">
                   <div className="flex justify-center gap-1">
                     {editingContact === id ? (
                       <>

@@ -16,6 +16,7 @@
  */
 
 import * as yup from "yup";
+import { getBranchesError } from "@/utils/branchValidation";
 
 export const organizationFormSchema = yup.object().shape({
   name: yup
@@ -45,30 +46,13 @@ export const organizationFormSchema = yup.object().shape({
     gst_number: yup.string().optional(),
     website: yup.string().optional().url("Invalid website URL"),
 
-    branches: yup
-      .object()
-      .test(
-        "all-branches-have-required-fields",
-        "Each branch must have Name, Address Line One, City, State, Country, and Pincode",
-        function (value) {
-          if (!value || typeof value !== "object") return false;
-          return Object.values(value).every(
-            (branch) =>
-              typeof branch?.name === "string" &&
-              branch.name.trim() !== "" &&
-              typeof branch?.address_one === "string" &&
-              branch.address_one.trim() !== "" &&
-              typeof branch?.city === "string" &&
-              branch.city.trim() !== "" &&
-              typeof branch?.state === "string" &&
-              branch.state.trim() !== "" &&
-              typeof branch?.country === "string" &&
-              branch.country.trim() !== "" &&
-              typeof branch?.pincode === "string" &&
-              branch.pincode.trim() !== "",
-          );
-        },
-      ),
+    branches: yup.object().test("valid-branches", function (value) {
+      if (!value || typeof value !== "object") {
+        return this.createError({ message: "At least one branch is required" });
+      }
+      const error = getBranchesError(value);
+      return error ? this.createError({ message: error }) : true;
+    }),
     contact_info: yup
       .object()
       .test(

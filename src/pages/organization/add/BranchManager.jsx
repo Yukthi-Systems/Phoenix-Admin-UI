@@ -23,6 +23,7 @@ import { COUNTRIES_NAME } from "@/constants/countries";
 import { getReactSelectStyles } from "@/utils/selectTheme";
 import { useToastify } from "@/hooks/useToastify";
 import { nanoid } from "nanoid";
+import { getBranchError, getBranchesError } from "@/utils/branchValidation";
 
 const BranchManager = ({
   branchKeys,
@@ -44,28 +45,21 @@ const BranchManager = ({
   };
 
   const addBranch = () => {
-    if (!newBranch.name.trim()) {
-      toast("error", "Branch name is required");
-      return;
-    } else if (!newBranch.address_one.trim()) {
-      toast("error", "Address is required");
-      return;
-    } else if (!newBranch.city.trim()) {
-      toast("error", "City is required");
-      return;
-    } else if (!newBranch.state.trim()) {
-      toast("error", "State is required");
-      return;
-    } else if (!newBranch.country.trim()) {
-      toast("error", "Country is required");
-      return;
-    } else if (!newBranch.pincode.trim()) {
-      toast("error", "Zip Code / Pincode is required");
+    const error = getBranchError(newBranch);
+    if (error) {
+      toast("error", error);
       return;
     }
 
+    // Store trimmed values so stray spaces never reach the backend
+    const trimmed = Object.fromEntries(
+      Object.entries(newBranch).map(([k, v]) => [
+        k,
+        typeof v === "string" ? v.trim() : v,
+      ]),
+    );
     const newId = nanoid();
-    setValue(`details.branches.${newId}`, newBranch);
+    setValue(`details.branches.${newId}`, trimmed);
     setBranchKeys((prev) => [...prev, newId]);
     setNewBranch({
       name: "",
@@ -80,6 +74,16 @@ const BranchManager = ({
   };
 
   const saveBranch = (id) => {
+    // Inline edits write straight into the form - re-check the same rules
+    // as Add Branch before leaving edit mode.
+    const error = getBranchesError(
+      { [id]: getValues(`details.branches.${id}`) },
+      [id],
+    );
+    if (error) {
+      toast("error", error);
+      return;
+    }
     setEditingBranch(null);
     toast("success", "Branch updated successfully");
   };
@@ -164,7 +168,8 @@ const BranchManager = ({
         <InputOnly
           label="Zip code / Pincode"
           name="pincode"
-          type="number"
+          type="text"
+          maxLength={10}
           value={newBranch.pincode}
           onChange={handleBranchChange}
           placeholder="Pincode"
