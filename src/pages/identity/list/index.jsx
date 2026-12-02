@@ -177,6 +177,9 @@ const ListIdentities = () => {
   const [passwordEmail, setPasswordEmail] = useState("");
   const { mutate: updatePassword, isPending: passwordPending } =
     useUpdateIdentityPassword();
+  // Separate instance for bulk so the single Change Password modal's
+  // isPending isn't toggled by a running bulk update (and vice versa).
+  const { mutateAsync: bulkUpdatePasswordAsync } = useUpdateIdentityPassword();
 
   const {
     register: registerPassword,
@@ -490,6 +493,71 @@ const ListIdentities = () => {
   } = useBulkEdit("identities", handleBulkEditIdentity, "email_prefix", {
     email_domain: domainName,
   });
+
+  // Bulk password update: same edit-mode modal as Bulk Edit, but each row
+  // ({ email_prefix, new_base64_password } - see
+  // IMPORT_FIELD_MAPPINGS.identity_passwords) goes to the dedicated
+  // PATCH /identities/update/password endpoint, exactly like the single
+  // "Change Password" action. Never route this through updateIdentity /
+  // handleBulkEditIdentity - that path must always send base64_password: "".
+  // Prefix and domain both come from the row's full email identity (already
+  // validated as prefix@domain by the mapping), not the domain selected on
+  // screen, so one file can cover identities across domains.
+  const handleBulkPasswordUpdate = async ({ email, new_base64_password }) => {
+    const [email_prefix, domain_name] = email.split("@");
+    return bulkUpdatePasswordAsync({
+      domain_name,
+      email_prefix,
+      password: new_base64_password,
+    });
+  };
+
+  const {
+    isEditModalOpen: isPasswordModalOpen,
+    editConfig: passwordEditConfig,
+    handleBulkEdit: handleBulkPassword,
+    handleEditModalClose: handlePasswordModalClose,
+    isEditAvailable: isPasswordUpdateAvailable,
+  } = useBulkEdit("identity_passwords", handleBulkPasswordUpdate, "email");
+
+  const handleBulkPasswordComplete = (results) => {
+    const { successful, failed } = results;
+    const noun = (n) => (n !== 1 ? "identities" : "identity");
+    if (failed.length === 0) {
+      toast(
+        "success",
+        `Updated password for ${successful.length} ${noun(successful.length)}`,
+      );
+    } else if (successful.length === 0) {
+      toast("error", "Failed to update passwords for all identities");
+    } else {
+      toast(
+        "warning",
+        `Updated password for ${successful.length} ${noun(successful.length)}. ${failed.length} failed.`,
+      );
+    }
+
+    // results.*.item carries new_base64_password - log only who/what
+    // failed, never the rows themselves.
+    const ActionLog = {
+      action_type: "bulk_update_identity_passwords",
+      message: `Updated identity passwords via bulk password update`,
+      payload: {
+        total: results.total,
+        total_updated: successful.length,
+        total_failed: failed.length,
+        updated: successful.map(({ item }) => item.email),
+        failed: failed.map(({ item, error }) => ({
+          email: item.email,
+          error,
+        })),
+      },
+      organization_id: organization_id,
+    };
+    ImportActionLog({ values: ActionLog });
+    // Rows can span domains, so refresh every cached identities list.
+    queryClient.invalidateQueries({ queryKey: ["identities"] });
+  };
 
   const identities = data?.data?.identities ?? [];
   const totalCount = data?.data?.total_count ?? 0;
@@ -996,6 +1064,19 @@ const ListIdentities = () => {
       });
     }
 
+    if (permissions.includes("identity:edit") && isPasswordUpdateAvailable) {
+      options.push({
+        label: "Bulk Password Update",
+        description:
+          totalCount === 0
+            ? "No identities to update"
+            : "Upload a file of email identities and new passwords",
+        icon: <Lock className="h-4 w-4" />,
+        onClick: handleBulkPassword,
+        disabled: totalCount === 0,
+      });
+    }
+
     if (permissions.includes("identity:view") && isExportAvailable) {
       options.push({
         label: "Export",
@@ -1016,6 +1097,8 @@ const ListIdentities = () => {
     domainName,
     isEditAvailable,
     handleBulkEdit,
+    isPasswordUpdateAvailable,
+    handleBulkPassword,
     isExportAvailable,
     orgDetails,
     totalCount,
@@ -1193,6 +1276,17 @@ const ListIdentities = () => {
         title="Bulk Edit E-Mail Identities"
         description="Export identities, edit the fields you want to change, then upload the file here to update them. Passwords are never touched by bulk edit."
         onComplete={handleEditCompleteWithRefresh}
+      />
+
+      <BulkImportModal
+        isOpen={isPasswordModalOpen}
+        onClose={handlePasswordModalClose}
+        importConfig={passwordEditConfig}
+        mode="edit"
+        editSampleDownload
+        title="Bulk Password Update"
+        description="Upload a file with the full Email Identity (e.g. john.doe@example.com) and New Password of each existing identity. Rows can be from any domain. Passwords must be at least 8 characters."
+        onComplete={handleBulkPasswordComplete}
       />
 
       <ExportModal

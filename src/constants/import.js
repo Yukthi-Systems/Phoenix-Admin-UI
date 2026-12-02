@@ -1470,6 +1470,71 @@ export const IMPORT_FIELD_MAPPINGS = {
     },
   ],
 
+  identity_passwords: [
+    {
+      // split out of it per row (handleBulkPasswordUpdate in
+      // identity/list/index.jsx), so one file can span domains.
+      key: "email",
+      header: "Email Identity",
+      csvHeader: "Email Identity",
+      type: "string",
+      required: true,
+      width: 30,
+      sampleValue: "john.doe@example.com",
+      sampleValue2: "jane.smith@example.org",
+      validate: (value) => {
+        const email = String(value ?? "")
+          .trim()
+          .toLowerCase();
+        const parts = email.split("@");
+        if (parts.length !== 2 || !parts[0] || !parts[1]) {
+          throw new Error(
+            "Must be a full email identity (e.g. john.doe@example.com)",
+          );
+        }
+        const [prefix, domain] = parts;
+        if (!/^[a-z0-9]+(?:[._-][a-z0-9]+)*$/.test(prefix)) {
+          throw new Error(
+            "Invalid email prefix (letters, numbers, and single . _ - between them only)",
+          );
+        }
+        if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)) {
+          throw new Error(`Invalid domain: ${domain}`);
+        }
+        return email;
+      },
+    },
+    {
+      key: "new_base64_password",
+      header: "New Password",
+      csvHeader: "New Password",
+      type: "string",
+      required: true,
+      width: 25,
+      sampleValue: "NewPassword123",
+      sampleValue2: "AnotherPass456",
+      // Always treated as plain text and encoded here - unlike the create
+      // mapping's "already base64?" guess, which misfires on ordinary
+      // passwords that happen to be valid base64 (e.g. "Password1234") and
+      // would silently set the decoded garbage as the new password.
+      // Mirrors the single Change Password form: min 8 chars, btoa().
+      validate: (value) => {
+        const rawValue = String(value ?? "");
+        if (!rawValue.trim()) {
+          throw new Error("New password is required");
+        }
+        if (rawValue.length < 8) {
+          throw new Error("Password must be at least 8 characters");
+        }
+        try {
+          return btoa(rawValue);
+        } catch {
+          throw new Error("Password contains unsupported characters");
+        }
+      },
+    },
+  ],
+
   servers: [
     {
       key: "server_id",

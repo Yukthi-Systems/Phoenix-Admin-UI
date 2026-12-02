@@ -41,6 +41,7 @@ import {
   getRowIdentifier,
   downloadImportResults,
   buildResultsSummaryText,
+  SENSITIVE_FIELD_PATTERN,
 } from "@/utils/importUtils";
 
 const BulkImportModal = ({
@@ -51,11 +52,17 @@ const BulkImportModal = ({
   // an existing record (via importConfig.matchKey) and updates it instead -
   // see useBulkEdit in hooks/useImport.js.
   mode = "create",
+  // Edit mode normally replaces "Download Sample" with "export your current
+  // data first". Set this for edit flows whose file can't come from Export
+  // (e.g. identity bulk password update - passwords are never exported), so
+  // the user gets a blank template of the edit columns instead.
+  editSampleDownload = false,
   title,
   description,
   onComplete,
 }) => {
   const isEditMode = mode === "edit";
+  const showExportStep = isEditMode && !editSampleDownload;
   const displayTitle = title ?? (isEditMode ? "Bulk Edit" : "Bulk Import");
   const displayDescription =
     description ??
@@ -389,6 +396,9 @@ const BulkImportModal = ({
     const headers = Array.from(
       new Set(processedData.flatMap((item) => Object.keys(item))),
     );
+    // Never render password-like values (base64 is trivially reversible) -
+    // same rule importUtils applies to failure labels and exported results.
+    const isSensitive = (header) => SENSITIVE_FIELD_PATTERN.test(header);
 
     return (
       <div className="h-full flex flex-col bg-card">
@@ -432,12 +442,16 @@ const BulkImportModal = ({
                       key={`${idx}-${header}`}
                       className="px-4 py-2 whitespace-nowrap max-w-[300px] overflow-hidden text-ellipsis"
                       title={
-                        typeof row[header] === "object"
-                          ? JSON.stringify(row[header], null, 2)
-                          : String(row[header])
+                        isSensitive(header)
+                          ? undefined
+                          : typeof row[header] === "object"
+                            ? JSON.stringify(row[header], null, 2)
+                            : String(row[header])
                       }
                     >
-                      {formatCellData(row[header])}
+                      {isSensitive(header) && row[header]
+                        ? "••••••••"
+                        : formatCellData(row[header])}
                     </td>
                   ))}
                 </tr>
@@ -541,13 +555,13 @@ const BulkImportModal = ({
                         1
                       </div>
                       <h4 className="font-medium text-card-foreground">
-                        {isEditMode
+                        {showExportStep
                           ? "Export Your Current Data"
                           : "Download Sample File"}
                       </h4>
                     </div>
                     <div className="ml-8">
-                      {isEditMode ? (
+                      {showExportStep ? (
                         <p className="text-sm text-muted-foreground">
                           Use the{" "}
                           <span className="font-medium text-card-foreground">
@@ -571,6 +585,16 @@ const BulkImportModal = ({
                         <>
                           <p className="text-sm text-muted-foreground mb-3">
                             Download the sample file to see the required format.
+                            {isEditMode && matchKeyLabel ? (
+                              <>
+                                {" "}
+                                Rows are matched to existing records by{" "}
+                                <span className="font-medium text-card-foreground">
+                                  {matchKeyLabel}
+                                </span>
+                                .
+                              </>
+                            ) : null}
                           </p>
                           <button
                             onClick={handleDownloadSample}

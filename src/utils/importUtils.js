@@ -606,7 +606,7 @@ const getDefaultSampleValue = (field, isSecond = false) => {
  * exported/copied results (passwords, tokens, etc. are sensitive even when
  * base64-encoded, since that's trivially reversible).
  */
-const SENSITIVE_FIELD_PATTERN = /password|secret|token|api[_-]?key/i;
+export const SENSITIVE_FIELD_PATTERN = /password|secret|token|api[_-]?key/i;
 
 /**
  * Get nested object value using dot notation (mirrors setNestedValue)
