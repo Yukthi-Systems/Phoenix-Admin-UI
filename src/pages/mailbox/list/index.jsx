@@ -109,7 +109,8 @@ const ListMailboxes = () => {
   const [passwordId, setPasswordId] = useState("");
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const { organization_id } = useAtomValue(userInfoAtom);
-  const { data: orgDetails } = useGetOrganizationDetail(organization_id);
+  const { data: orgDetails, refetch: refetchOrgDetails } =
+    useGetOrganizationDetail(organization_id);
   const { mutate, isPending } = useDeleteMailbox();
   const { formatUserDateNice } = useUserTimezone();
   const [showCopyModal, setShowCopyModal] = useState(false);
@@ -555,6 +556,10 @@ const ListMailboxes = () => {
   };
 
   const handleSpace = (row) => {
+    // The modal's Available/Max come from orgDetails - always pull fresh
+    // numbers on open so usage changed elsewhere (another tab/admin, or
+    // anything that didn't invalidate organization_detail) isn't shown stale.
+    refetchOrgDetails();
     setSpaceId(row.email);
     setSpaceValue(row.quota_allocated);
     setShowSpaceModal(true);

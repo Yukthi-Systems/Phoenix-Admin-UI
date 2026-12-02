@@ -46,6 +46,10 @@ function invalidateMailboxQueries(queryClient) {
   });
 }
 
+function invalidateOrgQuotaQueries(queryClient) {
+  queryClient.invalidateQueries({ queryKey: ["organization_detail"] });
+}
+
 export function useGetMailboxes(domain_name, page, pageSize, query = "") {
   return useQuery({
     queryKey: ["mailboxes", domain_name, page, pageSize, query],
@@ -96,6 +100,7 @@ export function useAddMailbox() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["mailboxes"] });
       queryClient.invalidateQueries({ queryKey: ["identities"] });
+      invalidateOrgQuotaQueries(queryClient);
     },
   });
 }
@@ -126,7 +131,10 @@ export function useUpdateMailboxSpace() {
     mutationKey: ["update_mailbox_space"],
     mutationFn: async ({ domain_name, email_prefix, space }) =>
       updateMailboxSpace(domain_name, email_prefix, space),
-    onSuccess: () => invalidateMailboxQueries(queryClient),
+    onSuccess: () => {
+      invalidateMailboxQueries(queryClient);
+      invalidateOrgQuotaQueries(queryClient);
+    },
   });
 }
 
@@ -146,7 +154,10 @@ export function useDeleteMailbox() {
     mutationKey: ["delete_mailbox"],
     mutationFn: async ({ domain_name, email_prefix }) =>
       deleteMailbox(domain_name, email_prefix),
-    onSuccess: () => invalidateMailboxQueries(queryClient),
+    onSuccess: () => {
+      invalidateMailboxQueries(queryClient);
+      invalidateOrgQuotaQueries(queryClient);
+    },
   });
 }
 

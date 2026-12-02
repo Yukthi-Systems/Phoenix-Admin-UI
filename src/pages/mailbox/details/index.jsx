@@ -96,7 +96,8 @@ const MailboxDetails = () => {
   const { mutate, isPending } = useDeleteMailbox();
   const { formatUserDateNice } = useUserTimezone();
   const { organization_id } = useAtomValue(userInfoAtom);
-  const { data: orgDetails } = useGetOrganizationDetail(organization_id);
+  const { data: orgDetails, refetch: refetchOrgDetails } =
+    useGetOrganizationDetail(organization_id);
   const { mutate: statusUpdate, isPending: statusLoad } =
     useUpdateMailboxStatus();
   const { mutate: spaceUpdate, isPending: spaceLoad } = useUpdateMailboxSpace();
@@ -121,6 +122,8 @@ const MailboxDetails = () => {
   };
 
   const handleSpace = (row) => {
+    // Fresh org usage on open - see the same refetch in mailbox/list.
+    refetchOrgDetails();
     setSpaceId(row.email);
     setSpaceValue(row.quota_allocated);
     setShowSpaceModal(true);
