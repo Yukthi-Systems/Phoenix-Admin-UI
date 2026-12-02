@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { TableCancelButton, TableMoveButton } from "./Buttons";
 import CopyOrganizationSelector from "../shared/header/organization/CopyOrgSelector";
+import { useGetOrganizationDetail } from "@/hooks/useOrganization";
 
 function MoveDomain({
   isOpen = false,
@@ -58,6 +59,65 @@ function MoveDomain({
     id: null,
     name: "None",
   });
+
+
+  const sourceOrgId = selectedOrg?.organization_id;
+  const { data: sourceOrgDetails, isError: sourceOrgError } =
+    useGetOrganizationDetail(isOpen ? sourceOrgId : null);
+  const {
+    data: targetOrgDetails,
+    isFetching: targetOrgFetching,
+    isError: targetOrgError,
+  } = useGetOrganizationDetail(isOpen ? moveOrg.id : null);
+
+  const isCheckingTarget =
+    !!moveOrg.id &&
+    targetOrgFetching &&
+    targetOrgDetails?.organization_id !== moveOrg.id;
+
+  let moveBlockedReason = "";
+  if (moveOrg.id && !isCheckingTarget) {
+    if (moveOrg.id === sourceOrgId) {
+      moveBlockedReason =
+        "The domain is already in this organization. Select a different one.";
+    } else if (sourceOrgError || targetOrgError) {
+      moveBlockedReason =
+        "Couldn't verify the organizations' services. Please try again.";
+    } else if (sourceOrgDetails && targetOrgDetails) {
+      const sourceFiles = !!sourceOrgDetails.file_service_enabled;
+      const targetFiles = !!targetOrgDetails.file_service_enabled;
+      if (sourceFiles !== targetFiles) {
+        const sourceName =
+          sourceOrgDetails.organization_name || "the current organization";
+        const targetName =
+          targetOrgDetails.organization_name || moveOrg.name || "the target";
+        moveBlockedReason = `Can't move: File service is ${sourceFiles ? "enabled" : "disabled"} in ${sourceName} but ${targetFiles ? "enabled" : "disabled"} in ${targetName}. Moving domains between organizations with different File service settings isn't supported yet - please contact support.`;
+      }
+    }
+  }
+  const isMoveDisabled =
+    !moveOrg.id || isCheckingTarget || !sourceOrgDetails || !!moveBlockedReason;
+
+  const moveCheckNotice =
+    moveOrg.id && (isCheckingTarget || moveBlockedReason) ? (
+      <div
+        className={`mt-3 flex items-start gap-2 rounded-md border p-3 text-left text-xs ${
+          moveBlockedReason
+            ? "border-destructive/30 bg-destructive/10 text-destructive"
+            : "border-border bg-muted/30 text-muted-foreground"
+        }`}
+      >
+        {moveBlockedReason ? (
+          <AlertTriangle size={14} className="mt-0.5 flex-shrink-0" />
+        ) : (
+          <Loader2 size={14} className="mt-0.5 flex-shrink-0 animate-spin" />
+        )}
+        <span>
+          {moveBlockedReason ||
+            "Checking the target organization's services..."}
+        </span>
+      </div>
+    ) : null;
 
   // Normalize domains to always be an array
   const domainsArray = Array.isArray(domains) ? domains : [domains];
@@ -105,6 +165,7 @@ function MoveDomain({
       alert("Please select a target organization");
       return;
     }
+    if (isMoveDisabled) return;
 
     setIsMoving(true);
     setHasStarted(true);
@@ -376,6 +437,7 @@ function MoveDomain({
                 <p className="text-muted-foreground mt-2 text-xs">
                   Select the organization where you want to move the domain
                 </p>
+                {moveCheckNotice}
               </div>
             </div>
           </div>
@@ -385,7 +447,7 @@ function MoveDomain({
             <TableMoveButton
               handleClick={handleStartMove}
               label="Move Domain"
-              disabled={!moveOrg.id}
+              disabled={isMoveDisabled}
             />
           </div>
         </div>
@@ -618,6 +680,7 @@ function MoveDomain({
                   Select the organization where you want to move the{" "}
                   {isBulkMove ? "domains" : "domain"}
                 </p>
+                {moveCheckNotice}
               </div>
 
               {/* Items List */}
@@ -822,7 +885,7 @@ function MoveDomain({
                     ? `Move ${totalItemsCount} ${itemName}${totalItemsCount !== 1 ? "s" : ""}`
                     : `Move ${itemName}`
                 }
-                disabled={!moveOrg.id}
+                disabled={isMoveDisabled}
               />
             </>
           ) : isMoving ? (
