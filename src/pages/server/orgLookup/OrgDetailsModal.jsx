@@ -133,7 +133,11 @@ const OrgDetailsModal = ({ organization, onClose }) => {
               </button>
             </div>
           </div>
-          <Button className="m-2" icon={ExternalLink} onClick={openOrganization}>
+          <Button
+            className="m-2"
+            icon={ExternalLink}
+            onClick={openOrganization}
+          >
             Open Organization
           </Button>
         </div>

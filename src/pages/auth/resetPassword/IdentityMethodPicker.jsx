@@ -17,7 +17,6 @@
 
 import { Link2, LockKeyhole, Mail, Phone } from "lucide-react";
 
-
 // email OTP -> identity's secondary_email, phone OTP -> primary_phone,
 // email link -> the identity's own address (primary email).
 const IDENTITY_RESET_METHODS = [

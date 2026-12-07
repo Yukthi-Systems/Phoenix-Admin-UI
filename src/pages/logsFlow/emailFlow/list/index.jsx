@@ -33,23 +33,20 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import { useForm, Controller } from "react-hook-form";
 import Table from "@/components/shared/Table";
 import NoDataFound from "@/components/common/NoDataFound";
-import { Input } from "@/components/common/Inputs";
+import { Input, SelectField } from "@/components/common/Inputs";
 import { useGetEmailLogs, useGetEmailLogsReq } from "@/hooks/useLogs";
 import { userInfoAtom } from "@/store/userInfo";
 import { DomainInfiniteSelectField } from "@/components/common/infiniteSelectors/DomainInfiniteSelectionField";
-import {
-  Mail,
-  Clock,
-  Activity,
-  User,
-  Layers,
-  CheckCircle,
-  XCircle,
-  AlertCircle,
-  Filter,
-  Calendar,
-} from "lucide-react";
+import { Mail, Clock, Activity, User, Filter, Calendar } from "lucide-react";
 import EmailFlowLogDetailsModal from "./EmailFlowModal";
+import {
+  getStatusColor,
+  getStatusIcon,
+  getTypeColor,
+  getTypeIcon,
+  statusOptions,
+  typeOptions,
+} from "./mailFlowConstants";
 import { useUserTimezone } from "@/hooks/useTimezone";
 import DateTimeRangePicker from "@/components/common/DateRangePicker";
 import { useTablePagination } from "@/hooks/useTablePagination";
@@ -108,7 +105,6 @@ function EmailFlowLog() {
 
   const dateRange = watch("date_range");
   const domainName = watch("domain_name");
-
   // Wait for domain to be selected before initial load
   useEffect(() => {
     if (domainName && !hasInitialLoad) {
@@ -297,41 +293,6 @@ function EmailFlowLog() {
     setDateValidationError(error);
   };
 
-  const getStatusColor = (status) => {
-    const statusLower = status?.toLowerCase();
-    if (["passed", "validated", "sent"].includes(statusLower)) {
-      return "text-success";
-    }
-    if (["failed", "rejected", "blocked"].includes(statusLower)) {
-      return "text-destructive";
-    }
-    if (["continue", "pending", "processing"].includes(statusLower)) {
-      return "text-warning";
-    }
-    return "text-muted-foreground";
-  };
-
-  const getStatusIcon = (status) => {
-    const statusLower = status?.toLowerCase();
-    if (["passed", "validated", "sent"].includes(statusLower)) {
-      return <CheckCircle className="w-4 h-4 text-success" />;
-    }
-    if (["failed", "rejected", "blocked"].includes(statusLower)) {
-      return <XCircle className="w-4 h-4 text-destructive" />;
-    }
-    if (["continue", "pending", "processing"].includes(statusLower)) {
-      return <AlertCircle className="w-4 h-4 text-warning" />;
-    }
-    return <Activity className="w-4 h-4 text-muted-foreground" />;
-  };
-
-  const getTypeColor = (type) => {
-    const typeLower = type?.toLowerCase();
-    if (typeLower === "relay") return "text-blue-600";
-    if (typeLower === "cloud") return "text-purple-600";
-    return "text-muted-foreground";
-  };
-
   const columns = useMemo(
     () => [
       {
@@ -438,7 +399,7 @@ function EmailFlowLog() {
           const type = getValue();
           return (
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-muted-foreground" />
+              {getTypeIcon(type)}
               <span className={`font-medium ${getTypeColor(type)}`}>
                 {type || "Unknown"}
               </span>
@@ -538,20 +499,20 @@ function EmailFlowLog() {
                   placeholder="Enter sender's email"
                 />
 
-                <Input
+                <SelectField
                   label="Log Status"
                   name="log_status"
                   register={register}
                   errors={errors}
-                  placeholder="Enter log status"
+                  options={statusOptions}
                 />
 
-                <Input
+                <SelectField
                   label="Log Type"
                   name="log_type"
                   register={register}
                   errors={errors}
-                  placeholder="Enter log type"
+                  options={typeOptions}
                 />
 
                 <Input
@@ -584,6 +545,9 @@ function EmailFlowLog() {
                         isRequired
                         placeholder="Select date range..."
                         includeTime={true}
+                        defaultStartTime="00:00"
+                        defaultEndTime="23:59"
+                        resetTimesOnClear
                         maxDays={30}
                         onValidation={handleDateValidation}
                         error={dateValidationError}

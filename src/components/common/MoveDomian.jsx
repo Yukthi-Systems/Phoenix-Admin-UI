@@ -60,7 +60,6 @@ function MoveDomain({
     name: "None",
   });
 
-
   const sourceOrgId = selectedOrg?.organization_id;
   const { data: sourceOrgDetails, isError: sourceOrgError } =
     useGetOrganizationDetail(isOpen ? sourceOrgId : null);

@@ -27,7 +27,6 @@ import {
 } from "@/api/crmPurchaseOrder";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-
 function invalidateCRMPOQueries(queryClient) {
   queryClient.invalidateQueries({
     queryKey: ["crm_purchase_order"],

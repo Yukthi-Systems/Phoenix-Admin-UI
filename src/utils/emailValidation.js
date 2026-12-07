@@ -15,7 +15,6 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-
 export const EMAIL_DOTS_MESSAGE =
   "Email can't start or end with a dot, or have two dots in a row";
 

@@ -22,6 +22,23 @@ import moment from "moment-timezone";
 import "react-day-picker/dist/style.css";
 import { useUserTimezone } from "@/hooks/useTimezone";
 
+const DEFAULT_START_TIME = "09:00";
+const DEFAULT_END_TIME = "17:00";
+
+const isValidDate = (date) =>
+  date instanceof Date && !Number.isNaN(date.getTime());
+
+const toTimeString = (date) =>
+  `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+
+// "HH:mm" -> [hours, minutes]; uses the fallback when the value is empty or
+// malformed (e.g. the user cleared the native time input).
+const parseTime = (value, fallback) => {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value || "");
+  const [, h, m] = match || /^(\d{1,2}):(\d{2})/.exec(fallback);
+  return [Number(h), Number(m)];
+};
+
 const DateTimeRangePicker = ({
   value = { startDate: null, endDate: null },
   onChange = () => {},
@@ -41,6 +58,11 @@ const DateTimeRangePicker = ({
   isClearable = true,
   disabledFutureDates = false,
   autoApply = true,
+  // Times used before anything is picked, when a time input is emptied, and
+  // (only when resetTimesOnClear) after Clear.
+  defaultStartTime = DEFAULT_START_TIME,
+  defaultEndTime = DEFAULT_END_TIME,
+  resetTimesOnClear = false,
   ...props
 }) => {
   const { userTimezone } = useUserTimezone();
@@ -51,8 +73,8 @@ const DateTimeRangePicker = ({
       : undefined,
   );
 
-  const [startTime, setStartTime] = useState("09:00");
-  const [endTime, setEndTime] = useState("17:00");
+  const [startTime, setStartTime] = useState(defaultStartTime);
+  const [endTime, setEndTime] = useState(defaultEndTime);
   const [isOpen, setIsOpen] = useState(false);
   const [validationError, setValidationError] = useState("");
   const [dropdownPosition, setDropdownPosition] = useState("bottom");
@@ -70,20 +92,12 @@ const DateTimeRangePicker = ({
   };
 
   useEffect(() => {
-    if (value?.startDate && value?.endDate) {
-      setSelected({
-        from: new Date(value.startDate),
-        to: new Date(value.endDate),
-      });
-
-      const start = new Date(value.startDate);
-      const end = new Date(value.endDate);
-      setStartTime(
-        `${start.getHours().toString().padStart(2, "0")}:${start.getMinutes().toString().padStart(2, "0")}`,
-      );
-      setEndTime(
-        `${end.getHours().toString().padStart(2, "0")}:${end.getMinutes().toString().padStart(2, "0")}`,
-      );
+    const start = value?.startDate ? new Date(value.startDate) : null;
+    const end = value?.endDate ? new Date(value.endDate) : null;
+    if (isValidDate(start) && isValidDate(end)) {
+      setSelected({ from: start, to: end });
+      setStartTime(toTimeString(start));
+      setEndTime(toTimeString(end));
     } else {
       setSelected(undefined);
     }
@@ -131,6 +145,8 @@ const DateTimeRangePicker = ({
     if (!from && to) return "Please select start date";
 
     if (from && to) {
+      if (!isValidDate(from) || !isValidDate(to))
+        return "Please select a valid date and time";
       if (from >= to) return "Start date must be before end date";
 
       if (disabledFutureDates) {
@@ -165,11 +181,13 @@ const DateTimeRangePicker = ({
     let finalEndDate = new Date(toDate);
 
     if (includeTime) {
-      const [startHour, startMin] = startTimeValue.split(":");
-      const [endHour, endMin] = endTimeValue.split(":");
+      // An emptied time input gives "" - fall back to the full day instead
+      // of building an Invalid Date from NaN hours.
+      const [startHour, startMin] = parseTime(startTimeValue, defaultStartTime);
+      const [endHour, endMin] = parseTime(endTimeValue, defaultEndTime);
 
-      finalStartDate.setHours(parseInt(startHour), parseInt(startMin), 0, 0);
-      finalEndDate.setHours(parseInt(endHour), parseInt(endMin), 0, 0);
+      finalStartDate.setHours(startHour, startMin, 0, 0);
+      finalEndDate.setHours(endHour, endMin, 0, 0);
 
       const isSameDay =
         finalStartDate.getFullYear() === finalEndDate.getFullYear() &&
@@ -252,6 +270,10 @@ const DateTimeRangePicker = ({
 
   const handleClear = () => {
     setSelected(undefined);
+    if (resetTimesOnClear) {
+      setStartTime(defaultStartTime);
+      setEndTime(defaultEndTime);
+    }
     setValidationError("");
     onChange({ startDate: null, endDate: null });
     if (onValidation) onValidation("");
@@ -261,7 +283,7 @@ const DateTimeRangePicker = ({
     if (!selected?.from && !selected?.to) return placeholder;
 
     const formatDate = (date) => {
-      if (!date) return "";
+      if (!isValidDate(date)) return "";
       if (includeTime) {
         return date.toLocaleString("en-IN", {
           day: "2-digit",

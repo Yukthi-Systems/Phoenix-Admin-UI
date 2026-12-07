@@ -19,7 +19,6 @@ import { useState } from "react";
 import {
   Mail,
   Clock,
-  Activity,
   Globe,
   FileText,
   Copy,
@@ -29,16 +28,18 @@ import {
   User,
   Shield,
   Server,
-  AlertCircle,
-  CheckCircle,
-  XCircle,
-  Layers,
   ArrowRight,
 } from "lucide-react";
 import ViewModelBox from "@/components/common/ViewModelBox";
 import { Button } from "@/components/common/Buttons";
 import { useToastify } from "@/hooks/useToastify";
 import { useUserTimezone } from "@/hooks/useTimezone";
+import {
+  getStatusColor,
+  getStatusIcon,
+  getTypeColor,
+  getTypeIcon,
+} from "./mailFlowConstants";
 
 const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
   const [showRawData, setShowRawData] = useState(false);
@@ -67,50 +68,6 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
       return `${diffHours} hour${diffHours > 1 ? "s" : ""} ago`;
     if (diffMins > 0) return `${diffMins} minute${diffMins > 1 ? "s" : ""} ago`;
     return "Just now";
-  };
-
-  const getStatusIcon = (status) => {
-    const statusLower = status?.toLowerCase();
-    if (["passed", "validated", "sent"].includes(statusLower)) {
-      return <CheckCircle className="w-5 h-5 text-success" />;
-    }
-    if (["failed", "rejected", "blocked"].includes(statusLower)) {
-      return <XCircle className="w-5 h-5 text-destructive" />;
-    }
-    if (["continue", "pending", "processing"].includes(statusLower)) {
-      return <AlertCircle className="w-5 h-5 text-warning" />;
-    }
-    return <Activity className="w-5 h-5 text-muted-foreground" />;
-  };
-
-  const getTypeIcon = (type) => {
-    const typeLower = type?.toLowerCase();
-    if (typeLower === "relay")
-      return <Server className="w-5 h-5 text-blue-600" />;
-    if (typeLower === "cloud")
-      return <Layers className="w-5 h-5 text-purple-600" />;
-    return <Activity className="w-5 h-5 text-muted-foreground" />;
-  };
-
-  const getStatusColor = (status) => {
-    const statusLower = status?.toLowerCase();
-    if (["passed", "validated", "sent"].includes(statusLower)) {
-      return "text-success";
-    }
-    if (["failed", "rejected", "blocked"].includes(statusLower)) {
-      return "text-destructive";
-    }
-    if (["continue", "pending", "processing"].includes(statusLower)) {
-      return "text-warning";
-    }
-    return "text-muted-foreground";
-  };
-
-  const getTypeColor = (type) => {
-    const typeLower = type?.toLowerCase();
-    if (typeLower === "relay") return "text-blue-600";
-    if (typeLower === "cloud") return "text-purple-600";
-    return "text-muted-foreground";
   };
 
   // Basic information fields
@@ -193,7 +150,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
           </div>
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2">
-              {getStatusIcon(emailLog.status)}
+              {getStatusIcon(emailLog.status, "w-5 h-5")}
               <span
                 className={`font-medium ${getStatusColor(emailLog.status)}`}
               >
@@ -201,7 +158,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
               </span>
             </div>
             <div className="flex items-center gap-2">
-              {getTypeIcon(emailLog.type)}
+              {getTypeIcon(emailLog.type, "w-5 h-5")}
               <span className={`font-medium ${getTypeColor(emailLog.type)}`}>
                 {emailLog.type}
               </span>

@@ -51,7 +51,6 @@ const MODES = {
   },
 };
 
-
 const IDENTITY_METHODS = {
   otp: { label: "OTP" },
   current: {
@@ -163,7 +162,6 @@ const ResetPassword = () => {
     setStep(1);
   };
 
-  
   const handleTouchStart = (e) => {
     if (step !== 1) return;
     const t = e.touches[0];
