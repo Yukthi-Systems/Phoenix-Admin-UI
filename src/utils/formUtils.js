@@ -65,3 +65,67 @@ export const jumpToErroredStep = (
     toast("error", "Please fix the errors in the form before proceeding");
   }
 };
+
+
+export const getFirstErrorMessage = (formErrors) => {
+  if (!formErrors || typeof formErrors !== "object") return null;
+  if (typeof formErrors.message === "string" && formErrors.message) {
+    return formErrors.message;
+  }
+  for (const [key, value] of Object.entries(formErrors)) {
+    // "ref" is the field's DOM element - never walk into it.
+    if (key !== "ref" && value && typeof value === "object") {
+      const message = getFirstErrorMessage(value);
+      if (message) return message;
+    }
+  }
+  return null;
+};
+
+
+
+export const showFirstFormError = (
+  formErrors,
+  steps,
+  setCurrentStep,
+  toast,
+  extraPathSteps = {},
+) => {
+  let stepNumber = null;
+  let stepError = null;
+
+  for (let i = 0; i < steps.length && !stepError; i++) {
+    for (const field of steps[i].fields || []) {
+      const error = hasError(formErrors, field);
+      if (error) {
+        stepNumber = i + 1;
+        stepError = error;
+        break;
+      }
+    }
+  }
+
+  if (!stepError) {
+    for (const [path, stepId] of Object.entries(extraPathSteps)) {
+      const error = hasError(formErrors, path);
+      const index = steps.findIndex((step) => step.id === stepId);
+      if (error && index !== -1) {
+        stepNumber = index + 1;
+        stepError = error;
+        break;
+      }
+    }
+  }
+
+  const message =
+    getFirstErrorMessage(stepError || formErrors) ||
+    "Please fix the errors in the form before proceeding";
+
+  if (stepNumber) {
+    setCurrentStep(stepNumber);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    toast("error", `${steps[stepNumber - 1].label}: ${message}`);
+  } else {
+    toast("error", message);
+  }
+};

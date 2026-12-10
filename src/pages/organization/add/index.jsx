@@ -35,9 +35,17 @@ import OrganizationDetailsStep from "./steps/OrgDetailsStep";
 import BranchesStep from "./steps/BranchesStep";
 import ContactsStep from "./steps/ContactsStep";
 import { getBranchesError } from "@/utils/branchValidation";
+import { showFirstFormError } from "@/utils/formUtils";
 import { getContactsError } from "./contactValidation";
 import PreviewStep from "./steps/PreviewStep";
 import { parentOrgAtom, selectedOrganizationAtom } from "@/store/userInfo";
+
+// Whole-object yup tests on these paths have no field in any step's `fields`
+// list, so map them to their step for the submit-time error toast.
+const ORG_ERROR_PATH_STEPS = {
+  "details.branches": "branches",
+  "details.contact_info": "contacts",
+};
 
 const STEPS = [
   {
@@ -307,6 +315,18 @@ const AddOrganization = () => {
     });
   };
 
+  // Without this, any failing yup rule whose error isn't rendered on the
+  // current step (e.g. an old contact phone with spaces) makes the submit
+  // button silently do nothing.
+  const onInvalid = (formErrors) =>
+    showFirstFormError(
+      formErrors,
+      filteredSteps,
+      setCurrentStep,
+      toast,
+      ORG_ERROR_PATH_STEPS,
+    );
+
   const onSubmit = (formData) => {
     // Final validation
     if (branchKeys.length === 0) {
@@ -456,7 +476,7 @@ const AddOrganization = () => {
       }
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(onSubmit, onInvalid)}
       isPending={isPending}
       submitLabel="Create Organization"
       showRequiredNote={true}

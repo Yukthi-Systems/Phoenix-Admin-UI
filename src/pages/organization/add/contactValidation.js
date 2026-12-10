@@ -24,6 +24,19 @@ export const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const CONTACT_PHONE_OR_EMAIL_MESSAGE =
   "Each contact needs at least a phone number or an email";
 
+// Digits only with an optional leading "+" (no spaces/dashes) - the same
+// format the org validation schemas enforce on submit.
+export const CONTACT_PHONE_REGEX = /^\+?\d{1,15}$/;
+export const CONTACT_PHONE_FORMAT_MESSAGE =
+  "phone number must be digits only with an optional leading + (e.g. +919876543210) - no spaces or dashes";
+
+/** Error for a contact's phone, or null if it's empty or valid. */
+export const getContactPhoneError = (contact) => {
+  const phone = String(contact?.phone ?? "").trim();
+  if (!phone || CONTACT_PHONE_REGEX.test(phone)) return null;
+  return CONTACT_PHONE_FORMAT_MESSAGE;
+};
+
 export const contactHasPhoneOrEmail = (contact) =>
   !!(
     String(contact?.phone ?? "").trim() || String(contact?.email ?? "").trim()
@@ -44,6 +57,9 @@ export const getContactsError = (contacts = {}, contactKeys = []) => {
     if (!contact.name?.trim()) return "Contact name is required";
     if (!contactHasPhoneOrEmail(contact)) {
       return `${label} needs at least a phone number or an email`;
+    }
+    if (getContactPhoneError(contact)) {
+      return `${label}: ${CONTACT_PHONE_FORMAT_MESSAGE}`;
     }
     const email = String(contact.email ?? "").trim();
     if (email && !EMAIL_REGEX.test(email)) {

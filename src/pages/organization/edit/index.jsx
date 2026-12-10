@@ -38,8 +38,16 @@ import OrganizationDetailsStep from "./steps/OrgDetailsStep";
 import BranchesStep from "./steps/BranchesStep";
 import ContactsStep from "./steps/ContactsStep";
 import { getBranchesError } from "@/utils/branchValidation";
+import { showFirstFormError } from "@/utils/formUtils";
 import { getContactsError } from "../add/contactValidation";
 import { selectedOrganizationAtom, userInfoAtom } from "@/store/userInfo";
+
+// Whole-object yup tests on these paths have no field in any step's `fields`
+// list, so map them to their step for the submit-time error toast.
+const ORG_ERROR_PATH_STEPS = {
+  "details.branches": "branches",
+  "details.contact_info": "contacts",
+};
 
 const STEPS = [
   {
@@ -250,6 +258,18 @@ const EditOrganization = () => {
     });
   };
 
+  // Without this, any failing yup rule whose error isn't rendered on the
+  // current step (e.g. an old contact phone with spaces) makes the submit
+  // button silently do nothing.
+  const onInvalid = (formErrors) =>
+    showFirstFormError(
+      formErrors,
+      filteredSteps,
+      setCurrentStep,
+      toast,
+      ORG_ERROR_PATH_STEPS,
+    );
+
   const onSubmit = (formData) => {
     if (branchKeys.length === 0) {
       toast("error", "At least one branch is required");
@@ -330,6 +350,17 @@ const EditOrganization = () => {
                   );
                   navigate(`/organization/${encodeURIComponent(org_id)}`);
                 },
+                onError: (error) => {
+                  const message =
+                    error.response?.data?.message ||
+                    error.message ||
+                    "Unknown error";
+                  toast(
+                    "error",
+                    `Organization details were saved, but renaming it failed: ${message}`,
+                  );
+                  console.error(error);
+                },
               },
             );
           } else {
@@ -356,6 +387,21 @@ const EditOrganization = () => {
 
   useEffect(() => {
     if (organization_details) {
+      // Older contacts may have been saved with spaces/dashes in the phone
+      // (e.g. "+91 98765 43210"), which the schema's digits-only rule rejects -
+      // so saving the org failed for a reason buried in a contact the user
+      // never touched. Strip formatting on load; the saved number is the same.
+      const contactInfo = Object.fromEntries(
+        Object.entries(organization_details?.details?.contact_info || {}).map(
+          ([key, contact]) => [
+            key,
+            contact && typeof contact.phone === "string"
+              ? { ...contact, phone: contact.phone.replace(/[\s\-().]/g, "") }
+              : contact,
+          ],
+        ),
+      );
+
       reset({
         details: {
           type: organization_details?.details?.type || "",
@@ -363,7 +409,7 @@ const EditOrganization = () => {
           gst_number: organization_details?.details?.gst_number || "",
           website: organization_details?.details?.website || "",
           branches: organization_details?.details?.branches || {},
-          contact_info: organization_details?.details?.contact_info || {},
+          contact_info: contactInfo,
         },
         name: organization_details?.organization_name || "",
         parent_organization_id:
@@ -388,7 +434,6 @@ const EditOrganization = () => {
       }
 
       if (organization_details?.details?.contact_info) {
-        const contactInfo = organization_details.details.contact_info;
         const keys = Object.keys(contactInfo);
         setContactKeys(keys);
         keys.forEach((key) => {
@@ -487,7 +532,7 @@ const EditOrganization = () => {
       }
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(onSubmit, onInvalid)}
       isPending={isPending}
       submitLabel="Update Organization"
       showRequiredNote={true}

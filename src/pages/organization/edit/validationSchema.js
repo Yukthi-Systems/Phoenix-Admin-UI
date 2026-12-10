@@ -17,6 +17,10 @@
 
 import * as yup from "yup";
 import { getBranchesError } from "@/utils/branchValidation";
+import {
+  CONTACT_PHONE_FORMAT_MESSAGE,
+  getContactPhoneError,
+} from "../add/contactValidation";
 
 export const organizationFormSchema = yup.object().shape({
   name: yup
@@ -55,19 +59,20 @@ export const organizationFormSchema = yup.object().shape({
     }),
     contact_info: yup
       .object()
-      .test(
-        "contact-phone-validation",
-        "Phone numbers must be in international format (e.g., +123456789012)",
-        function (value) {
-          if (!value || typeof value !== "object") return true;
-
-          return Object.values(value).every(
-            (contact) =>
-              !contact.phone || // Skip validation if phone is empty
-              /^\+?\d{1,15}$/.test(contact.phone), // Validate if phone exists
-          );
-        },
-      ),
+      .test("contact-phone-validation", function (value) {
+        if (!value || typeof value !== "object") return true;
+        // Removed contacts linger in the map as undefined - skip them.
+        for (const contact of Object.values(value)) {
+          if (!contact) continue;
+          if (getContactPhoneError(contact)) {
+            const name = String(contact.name ?? "").trim();
+            return this.createError({
+              message: `${name ? `Contact "${name}"` : "A contact"}: ${CONTACT_PHONE_FORMAT_MESSAGE}`,
+            });
+          }
+        }
+        return true;
+      }),
   }),
 
   parent_organization_id: yup.string(),

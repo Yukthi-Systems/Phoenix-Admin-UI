@@ -22,9 +22,11 @@ import { useToastify } from "@/hooks/useToastify";
 import { nanoid } from "nanoid";
 import PhoneInput, { PhoneInputOnly } from "@/components/common/PhoneInput";
 import {
+  CONTACT_PHONE_FORMAT_MESSAGE,
   CONTACT_PHONE_OR_EMAIL_MESSAGE,
   EMAIL_REGEX,
   contactHasPhoneOrEmail,
+  getContactPhoneError,
   getContactsError,
 } from "./contactValidation";
 
@@ -61,8 +63,8 @@ const ContactManager = ({
       return;
     }
 
-    if (newContact.phone && !/^\+?\d{1,15}$/.test(newContact.phone)) {
-      toast("error", "Phone number must be in international format");
+    if (getContactPhoneError(newContact)) {
+      toast("error", `Contact ${CONTACT_PHONE_FORMAT_MESSAGE}`);
       return;
     }
 
