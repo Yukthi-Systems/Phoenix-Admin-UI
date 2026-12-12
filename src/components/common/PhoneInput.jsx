@@ -17,9 +17,14 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { ChevronDown, Info } from "lucide-react";
-import { useAtomValue } from "jotai";
-import { userProfileAtom } from "@/store/userProfile";
 import { countryCodes } from "@/constants/countriesWithFlags";
+
+// Default country for every phone field.
+const INDIA = countryCodes.find((c) => c.code === "in");
+
+const COUNTRIES_BY_DIAL_LENGTH = [...countryCodes].sort(
+  (a, b) => b.value.length - a.value.length,
+);
 
 const FlagIcon = ({ code }) => (
   <img
@@ -42,33 +47,15 @@ const PhoneInput = ({
   setValue,
   info = "",
 }) => {
-  const userProfile = useAtomValue(userProfileAtom);
-
-  // Get default country from profile or fallback to prop or India
+  // India by default; a `defaultCountry` dial code (e.g. "+1") overrides it.
   const getInitialCountry = () => {
-    // Priority: 1. Prop, 2. Profile country, 3. India
-    let countryCode = defaultCountry;
-
-    if (!countryCode && userProfile?.user_details?.country) {
-      // Match by code field (e.g., 'IN' -> 'in')
-      const profileCountry = userProfile.user_details.country.toLowerCase();
-      const matchedCountry = countryCodes.find(
-        (c) => c.code.toLowerCase() === profileCountry,
-      );
-      if (matchedCountry) {
-        return matchedCountry;
-      }
-    }
-
-    // Fallback to India or find by value
-    if (countryCode) {
+    if (defaultCountry) {
       const match = countryCodes.find(
-        (c) => c.value === countryCode && c.code !== "ca",
+        (c) => c.value === defaultCountry && c.code !== "ca",
       );
       if (match) return match;
     }
-
-    return countryCodes[3]; // Default to India
+    return INDIA;
   };
 
   const [selectedCountry, setSelectedCountry] = useState(getInitialCountry);
@@ -99,13 +86,16 @@ const PhoneInput = ({
   // Parse existing value
   useEffect(() => {
     if (fullPhoneValue && fullPhoneValue.startsWith("+")) {
-      const matchingCountry = countryCodes
-        .sort((a, b) => b.value.length - a.value.length)
-        .find((country) => fullPhoneValue.startsWith(country.value));
+      const matchingCountry = COUNTRIES_BY_DIAL_LENGTH.find((country) =>
+        fullPhoneValue.startsWith(country.value),
+      );
 
       if (matchingCountry) {
         setSelectedCountry(matchingCountry);
-        setPhoneNumber(fullPhoneValue.slice(matchingCountry.value.length));
+        // Older saved numbers may contain spaces/dashes - keep digits only.
+        setPhoneNumber(
+          fullPhoneValue.slice(matchingCountry.value.length).replace(/\D/g, ""),
+        );
       }
     }
   }, [fullPhoneValue]);
@@ -284,26 +274,12 @@ export const PhoneInputOnly = ({
   placeholder,
   isRequired,
 }) => {
-  const userProfile = useAtomValue(userProfileAtom);
-
   const getInitialCountry = useMemo(() => {
-    if (!value || !value.startsWith("+")) {
-      // Get from profile if available
-      if (userProfile?.user_details?.country) {
-        const profileCountry = userProfile.user_details.country.toLowerCase();
-        const match = countryCodes.find(
-          (c) => c.code.toLowerCase() === profileCountry,
-        );
-        if (match) return match;
-      }
-      return countryCodes[3]; // India
-    }
-
-    const match = countryCodes
-      .sort((a, b) => b.value.length - a.value.length)
-      .find((c) => value.startsWith(c.value));
-    return match || countryCodes[3];
-  }, [value, userProfile]);
+    if (!value || !value.startsWith("+")) return INDIA;
+    return (
+      COUNTRIES_BY_DIAL_LENGTH.find((c) => value.startsWith(c.value)) || INDIA
+    );
+  }, [value]);
 
   const [selectedCountry, setSelectedCountry] = useState(getInitialCountry);
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -318,12 +294,12 @@ export const PhoneInputOnly = ({
   // Parse value on mount/change
   useEffect(() => {
     if (value && value.startsWith("+")) {
-      const match = countryCodes
-        .sort((a, b) => b.value.length - a.value.length)
-        .find((c) => value.startsWith(c.value));
+      const match = COUNTRIES_BY_DIAL_LENGTH.find((c) =>
+        value.startsWith(c.value),
+      );
       if (match) {
         setSelectedCountry(match);
-        setPhoneNumber(value.slice(match.value.length));
+        setPhoneNumber(value.slice(match.value.length).replace(/\D/g, ""));
       }
     }
   }, [value]);
