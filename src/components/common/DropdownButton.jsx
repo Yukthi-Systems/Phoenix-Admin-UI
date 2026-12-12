@@ -24,6 +24,7 @@ const DropdownButton = ({
   className = "",
   variant = "primary", // primary, secondary, outline
   buttonText, // Optional: Override button text dynamically
+  align = "right", // "right": menu opens leftwards from the button's right edge; "left": opens rightwards from its left edge
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -122,11 +123,15 @@ const DropdownButton = ({
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-2 w-64 origin-top-right rounded-md bg-card shadow-lg ring-1 ring-border focus:outline-none border border-border">
+        <div
+          className={`absolute ${align === "left" ? "left-0 origin-top-left" : "right-0 origin-top-right"} z-50 mt-2 w-64 rounded-md bg-card shadow-lg ring-1 ring-border focus:outline-none border border-border`}
+        >
           <div className="py-1">
             {options.map((option, index) => (
               <button
                 key={index}
+                // Explicit type: inside a <form>, a typeless button submits it.
+                type="button"
                 onClick={() => handleOptionClick(option)}
                 disabled={option.disabled}
                 className={`group flex w-full items-start gap-3 px-4 py-2 text-sm transition-colors text-left ${

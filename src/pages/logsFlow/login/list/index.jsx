@@ -40,6 +40,12 @@ import {
   getPaginationRowModel,
 } from "@tanstack/react-table";
 import { useUserTimezone } from "@/hooks/useTimezone";
+import DropdownButton from "@/components/common/DropdownButton";
+import {
+  LOGIN_EXPORT_MAX,
+  exportLastLoginPerMailbox,
+  exportLoginHistory,
+} from "./loginExports";
 import { useTablePagination } from "@/hooks/useTablePagination";
 
 function LoginAttemptsLogs() {
@@ -93,6 +99,9 @@ function LoginAttemptsLogs() {
 
   const { mutate, isPending } = useGetLoginLogs();
   const { mutate: reqLogs, isPending: isLoad } = useGetLoginLogsReq();
+
+  // null, or a short status string shown on the Export button while running
+  const [exportStatus, setExportStatus] = useState(null);
 
   const dateRange = watch("date_range");
   const domainName = watch("domain_name");
@@ -228,6 +237,93 @@ function LoginAttemptsLogs() {
         },
       },
     );
+  };
+
+  // Same filter payload the table search sends.
+  const buildExportFilters = () => {
+    const formValues = getValues();
+    const apiFilters = { ...formValues };
+    if (formValues.date_range) {
+      apiFilters.date_range = convertDateRangeForAPI(formValues.date_range);
+    }
+    return { ...removeEmptyValues(apiFilters), organization_id };
+  };
+
+  const canExport = () => {
+    if (!getValues("domain_name")) {
+      toast("error", "Please select a domain first");
+      return false;
+    }
+    if (dateValidationError) {
+      toast("error", dateValidationError);
+      return false;
+    }
+    return true;
+  };
+
+  // Shared by both exports: filters, how to show times, and the picked
+  // dates (user's time zone) for the file name.
+  const exportContext = () => {
+    const range = getValues("date_range");
+    return {
+      filters: buildExportFilters(),
+      formatDate: formatUserDateNice,
+      timezone: userTimezone,
+      rangeDays: {
+        from: range?.startDate && moment(range.startDate).format("YYYY-MM-DD"),
+        to: range?.endDate && moment(range.endDate).format("YYYY-MM-DD"),
+      },
+    };
+  };
+
+  const handleExportHistory = async () => {
+    if (!canExport()) return;
+    setExportStatus("Exporting...");
+    try {
+      const { totalRecords, totalAvailable } =
+        await exportLoginHistory(exportContext());
+      toast(
+        totalAvailable > totalRecords ? "warning" : "success",
+        totalAvailable > totalRecords
+          ? `Exported the ${totalRecords} most recent of ${totalAvailable} logins (limit ${LOGIN_EXPORT_MAX}). Narrow the date range or filters to get older ones.`
+          : `Exported ${totalRecords} login(s)`,
+      );
+    } catch (err) {
+      toast("error", err?.message || "Failed to export login history");
+    } finally {
+      setExportStatus(null);
+    }
+  };
+
+  const handleExportLastLogin = async () => {
+    if (!canExport()) return;
+    setExportStatus("Exporting...");
+    try {
+      const result = await exportLastLoginPerMailbox({
+        ...exportContext(),
+        onProgress: (done, total) =>
+          setExportStatus(`Exporting ${done}/${total}...`),
+      });
+      const notes = [];
+      if (result.totalMailboxes > LOGIN_EXPORT_MAX) {
+        notes.push(
+          `only the first ${LOGIN_EXPORT_MAX} of ${result.totalMailboxes} mailboxes are included`,
+        );
+      }
+      if (result.failedCount > 0) {
+        notes.push(
+          `${result.failedCount} mailbox(es) could not be fetched - marked in the file`,
+        );
+      }
+      toast(
+        notes.length ? "warning" : "success",
+        `Exported last login for ${result.totalRecords} mailbox(es)${notes.length ? ` (${notes.join("; ")})` : ""}`,
+      );
+    } catch (err) {
+      toast("error", err?.message || "Failed to export last login details");
+    } finally {
+      setExportStatus(null);
+    }
   };
 
   const onSubmit = (formData) => {
@@ -403,6 +499,29 @@ function LoginAttemptsLogs() {
               >
                 {isLoad ? "Loading..." : "Request"}
               </button> */}
+
+              <DropdownButton
+                label="Export"
+                variant="secondary"
+                align="left"
+                buttonText={exportStatus || "Export"}
+                options={[
+                  {
+                    label: "Last login per user",
+                    description: `When each mailbox last logged in, with login count (up to ${LOGIN_EXPORT_MAX.toLocaleString()} mailboxes)`,
+                    onClick: handleExportLastLogin,
+                    disabled:
+                      !!exportStatus || !domainName || !!dateValidationError,
+                  },
+                  {
+                    label: "Login history",
+                    description: `Every login with exact time and IP, using the current filters (latest ${LOGIN_EXPORT_MAX.toLocaleString()})`,
+                    onClick: handleExportHistory,
+                    disabled:
+                      !!exportStatus || !domainName || !!dateValidationError,
+                  },
+                ]}
+              />
 
               <button
                 type="button"

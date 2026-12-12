@@ -514,7 +514,7 @@ export const updateOrganizationIdentityQuota = async (
 
 export const renameOrganization = async (organization_id, name) => {
   const method = "PATCH";
-  const url = `${API_URL}/organization/update/name/${organization_id}?new_org_name=${name}`;
+  const url = `${API_URL}/organization/update/name/${organization_id}?new_org_name=${encodeURIComponent(name)}`;
 
   try {
     const res = await axios({
