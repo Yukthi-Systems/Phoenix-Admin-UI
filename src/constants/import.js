@@ -995,6 +995,8 @@ export const IMPORT_FIELD_MAPPINGS = {
     // email_identity, enabled, allocate_quota, and the three policy IDs.
     {
       key: "email_identity",
+      // Must not repeat within one import file (checked at verification).
+      unique: true,
       header: "E-Mail Identity",
       csvHeader: "E-Mail Identity",
       type: "string",
@@ -1166,6 +1168,8 @@ export const IMPORT_FIELD_MAPPINGS = {
     },
     {
       key: "email_prefix",
+      // Must not repeat within one import file (checked at verification).
+      unique: true,
       header: "Email Prefix",
       csvHeader: "Email Prefix",
       type: "string",
@@ -1489,6 +1493,8 @@ export const IMPORT_FIELD_MAPPINGS = {
       // split out of it per row (handleBulkPasswordUpdate in
       // identity/list/index.jsx), so one file can span domains.
       key: "email",
+      // Must not repeat within one import file (checked at verification).
+      unique: true,
       header: "Email Identity",
       csvHeader: "Email Identity",
       type: "string",
@@ -1741,6 +1747,8 @@ export const IMPORT_FIELD_MAPPINGS = {
   users: [
     {
       key: "user_name",
+      // Must not repeat within one import file (checked at verification).
+      unique: true,
       header: "User Name",
       csvHeader: "User Name",
       type: "string",
@@ -1783,6 +1791,8 @@ export const IMPORT_FIELD_MAPPINGS = {
     },
     {
       key: "user_email",
+      // Must not repeat within one import file (checked at verification).
+      unique: true,
       header: "User Email",
       csvHeader: "User Email",
       type: "string",

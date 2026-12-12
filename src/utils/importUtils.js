@@ -41,18 +41,7 @@ export const processImportFile = async (
   try {
     onProgress?.({ status: "reading", message: "Reading file..." });
     if (signal?.aborted) throw new Error("Operation cancelled");
-    const fileExtension = file.name.split(".").pop().toLowerCase();
-    let rawData = [];
-
-    if (fileExtension === "csv") {
-      rawData = await parseCSVFile(file);
-    } else if (["xlsx", "xls"].includes(fileExtension)) {
-      rawData = await parseExcelFile(file);
-    } else {
-      throw new Error(
-        "Unsupported file format. Please use CSV or Excel files.",
-      );
-    }
+    const rawData = await readImportFile(file);
 
     onProgress?.({ status: "processing", message: "Processing data..." });
     if (signal?.aborted) throw new Error("Operation cancelled");
@@ -66,6 +55,120 @@ export const processImportFile = async (
     onError?.(error);
     throw error;
   }
+};
+
+/** Reads a CSV/Excel import file into an array of { header: value } rows. */
+const readImportFile = async (file) => {
+  const fileExtension = file.name.split(".").pop().toLowerCase();
+  if (fileExtension === "csv") return parseCSVFile(file);
+  if (["xlsx", "xls"].includes(fileExtension)) return parseExcelFile(file);
+  throw new Error("Unsupported file format. Please use CSV or Excel files.");
+};
+
+
+export const verifyImportFile = async (
+  file,
+  fieldMapping,
+  { uniqueKeys = [] } = {},
+  onProgress,
+  signal,
+) => {
+  onProgress?.({ status: "reading", message: "Reading file..." });
+  if (signal?.aborted) throw new Error("Operation cancelled");
+  const rawData = await readImportFile(file);
+
+  onProgress?.({ status: "validation", message: "Verifying rows..." });
+  if (signal?.aborted) throw new Error("Operation cancelled");
+  return verifyImportRows(rawData, fieldMapping, uniqueKeys);
+};
+
+const verifyImportRows = (rawData, fieldMapping, uniqueKeys = []) => {
+  const valid = [];
+  const invalid = [];
+  const seen = new Map(uniqueKeys.map((key) => [key, new Map()]));
+
+  rawData.forEach((row, index) => {
+    const rowNumber = row.__rowNumber ?? index + 2;
+    const { data, errors } = transformImportRow(row, fieldMapping, index);
+
+    // Duplicate check only for rows that are otherwise fine - the first
+    // valid occurrence is kept, later ones are skipped.
+    if (errors.length === 0) {
+      uniqueKeys.forEach((key) => {
+        const value = getNestedValue(data, key);
+        if (value === undefined || value === null || value === "") return;
+        const normalized = String(value).trim().toLowerCase();
+        const firstRow = seen.get(key).get(normalized);
+        if (firstRow) {
+          const field = fieldMapping.find((f) => f.key === key);
+          errors.push({
+            field: field?.csvHeader || field?.header || key,
+            error: `Duplicate - same as row ${firstRow}`,
+            value,
+          });
+        } else {
+          seen.get(key).set(normalized, rowNumber);
+        }
+      });
+    }
+
+    if (errors.length > 0) {
+      invalid.push({ index, rowNumber, raw: row, errors });
+    } else {
+      valid.push({ index, rowNumber, data });
+    }
+  });
+
+  return { total: rawData.length, valid, invalid };
+};
+
+
+export const toSkippedResults = (invalidRows, fieldMapping) =>
+  invalidRows.map((entry) => {
+    const item = {};
+    fieldMapping.forEach((field) => {
+      const header = field.csvHeader || field.header;
+      const value =
+        entry.raw?.[header] ??
+        entry.raw?.[`${header}*`] ??
+        entry.raw?.[`${header} *`];
+      if (value !== undefined && value !== "") {
+        setNestedValue(item, field.key, value);
+      }
+    });
+    return {
+      item,
+      error: entry.errors.map((e) => `${e.field}: ${e.error}`).join("; "),
+      index: entry.rowNumber - 1,
+    };
+  });
+
+
+export const downloadVerificationReport = (
+  invalidRows,
+  fieldMapping,
+  filename = "import_problems",
+) => {
+  const safeFields = fieldMapping.filter(
+    (field) => !SENSITIVE_FIELD_PATTERN.test(field.key || field.header || ""),
+  );
+  const rows = invalidRows.map((entry) => {
+    const row = {
+      Row: entry.rowNumber,
+      Problems: entry.errors.map((e) => `${e.field}: ${e.error}`).join("; "),
+    };
+    safeFields.forEach((field) => {
+      const header = field.csvHeader || field.header;
+      const value =
+        entry.raw?.[header] ??
+        entry.raw?.[`${header}*`] ??
+        entry.raw?.[`${header} *`] ??
+        "";
+      row[header] = formatFieldValue(value);
+    });
+    return row;
+  });
+  downloadFile(Papa.unparse(rows), `${filename}.csv`, "text/csv");
 };
 
 /**
@@ -92,13 +195,7 @@ const parseCSVFile = (file) => {
   });
 };
 
-/**
- * Recursively unwrap an ExcelJS cell value into a plain primitive.
- * Handles rich text runs, hyperlink cells (whose `text` can itself be a
- * rich text object, e.g. when Excel auto-links a domain-like string), and
- * formula results — any of which can otherwise leak through as a plain
- * object and get stringified to the literal text "[object Object]".
- */
+
 const extractCellValue = (cellValue) => {
   if (!cellValue || typeof cellValue !== "object") return cellValue;
   if (cellValue instanceof Date) return cellValue;
@@ -157,6 +254,12 @@ const parseExcelFile = async (file) => {
         });
 
         if (hasData) {
+          // Real spreadsheet row, so errors point at the right line even
+          // when blank rows were skipped. Not a column - never mapped.
+          Object.defineProperty(rowData, "__rowNumber", {
+            value: rowNumber,
+            enumerable: false,
+          });
           jsonData.push(rowData);
         }
       }
@@ -193,64 +296,77 @@ const shouldIncludeField = (value, field) => {
 /**
  * Validate and transform data according to field mapping
  */
+/**
+ * Transform + validate one raw row against the field mapping. Returns the
+ * transformed row and that row's errors ([{ row, field, error, value }]).
+ */
+const transformImportRow = (row, fieldMapping, index) => {
+  const rowNumber = row.__rowNumber ?? index + 2; // header is row 1
+  const transformedRow = {};
+  const rowErrors = [];
+
+  fieldMapping.forEach((field) => {
+    const csvHeader = field.csvHeader || field.header;
+    const header = field.header;
+    const value =
+      row[csvHeader] !== undefined
+        ? row[csvHeader]
+        : row[csvHeader + "*"] !== undefined
+          ? row[csvHeader + "*"]
+          : row[csvHeader + " *"] !== undefined
+            ? row[csvHeader + " *"]
+            : row[header] !== undefined
+              ? row[header]
+              : row[header + "*"] !== undefined
+                ? row[header + "*"]
+                : row[header + " *"] !== undefined
+                  ? row[header + " *"]
+                  : undefined;
+
+    try {
+      // Apply transformation first
+      let transformedValue = transformFieldValue(value, field, rowNumber);
+
+      // Apply additional field validation if available (for complex validations)
+      if (field.validate && typeof field.validate === "function") {
+        transformedValue = field.validate(
+          transformedValue,
+          transformedRow,
+          index,
+        );
+      }
+
+      // Only set the value if it's not empty, or if the field is required
+      if (shouldIncludeField(transformedValue, field)) {
+        setNestedValue(transformedRow, field.key, transformedValue);
+      }
+    } catch (error) {
+      rowErrors.push({
+        row: rowNumber,
+        field: field.csvHeader || field.header,
+        error: error.message,
+        value: value,
+      });
+    }
+  });
+
+  return { data: transformedRow, errors: rowErrors };
+};
+
 const validateAndTransformData = (rawData, fieldMapping) => {
   const errors = [];
   const transformedData = [];
 
   rawData.forEach((row, index) => {
-    const rowNumber = index + 2; // +2 because index starts at 0 and we skip header
-    const transformedRow = {};
-    const rowErrors = [];
-
-    fieldMapping.forEach((field) => {
-      const csvHeader = field.csvHeader || field.header;
-      const header = field.header;
-      const value =
-        row[csvHeader] !== undefined
-          ? row[csvHeader]
-          : row[csvHeader + "*"] !== undefined
-            ? row[csvHeader + "*"]
-            : row[csvHeader + " *"] !== undefined
-              ? row[csvHeader + " *"]
-              : row[header] !== undefined
-                ? row[header]
-                : row[header + "*"] !== undefined
-                  ? row[header + "*"]
-                  : row[header + " *"] !== undefined
-                    ? row[header + " *"]
-                    : undefined;
-
-      try {
-        // Apply transformation first
-        let transformedValue = transformFieldValue(value, field, rowNumber);
-
-        // Apply additional field validation if available (for complex validations)
-        if (field.validate && typeof field.validate === "function") {
-          transformedValue = field.validate(
-            transformedValue,
-            transformedRow,
-            index,
-          );
-        }
-
-        // Only set the value if it's not empty, or if the field is required
-        if (shouldIncludeField(transformedValue, field)) {
-          setNestedValue(transformedRow, field.key, transformedValue);
-        }
-      } catch (error) {
-        rowErrors.push({
-          row: rowNumber,
-          field: field.csvHeader || field.header,
-          error: error.message,
-          value: value,
-        });
-      }
-    });
-
+    const { data, errors: rowErrors } = transformImportRow(
+      row,
+      fieldMapping,
+      index,
+    );
     if (rowErrors.length > 0) {
       errors.push(...rowErrors);
     } else {
-      transformedData.push(transformedRow);
+      transformedData.push(data);
     }
   });
 
@@ -668,6 +784,10 @@ export const buildResultsExportRows = (results, fieldMapping = []) => {
   const combined = [
     ...results.successful.map((entry) => ({ ...entry, status: "Success" })),
     ...results.failed.map((entry) => ({ ...entry, status: "Failed" })),
+    ...(results.skipped || []).map((entry) => ({
+      ...entry,
+      status: "Skipped",
+    })),
   ].sort((a, b) => a.index - b.index);
 
   return combined.map((entry) => {
@@ -677,7 +797,7 @@ export const buildResultsExportRows = (results, fieldMapping = []) => {
         getNestedValue(entry.item, field.key),
       );
     });
-    row.Error = entry.status === "Failed" ? entry.error : "";
+    row.Error = entry.status === "Success" ? "" : entry.error;
     return row;
   });
 };
@@ -713,7 +833,10 @@ export const buildResultsSummaryText = (
       .join(", ");
     return `#${Row} [${Status}]${fieldsText ? " " + fieldsText : ""}${Error ? " - " + Error : ""}`;
   });
-  return `${actionLabel} Results (${results.successful.length} succeeded, ${results.failed.length} failed, ${results.total} total)\n\n${lines.join("\n")}`;
+  const skippedText = results.skipped?.length
+    ? `, ${results.skipped.length} skipped at verification`
+    : "";
+  return `${actionLabel} Results (${results.successful.length} succeeded, ${results.failed.length} failed${skippedText}, ${results.total} total)\n\n${lines.join("\n")}`;
 };
 
 /**

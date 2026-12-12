@@ -34,7 +34,9 @@ import {
   Check,
 } from "lucide-react";
 import {
-  processImportFile,
+  verifyImportFile,
+  downloadVerificationReport,
+  toSkippedResults,
   bulkCreateItems,
   bulkUpdateItems,
   generateSampleFile,
@@ -94,6 +96,9 @@ const BulkImportModal = ({
   const [selectedFile, setSelectedFile] = useState(null);
   const [processedData, setProcessedData] = useState([]);
   const [results, setResults] = useState(null);
+  // Result of verifying the file: { total, valid, invalid } - see
+  // verifyImportFile. Only `valid` rows are ever sent to the backend.
+  const [verification, setVerification] = useState(null);
 
   // New state for full-screen data view
   const [isExpanded, setIsExpanded] = useState(false);
@@ -113,6 +118,7 @@ const BulkImportModal = ({
     setSelectedFile(null);
     setProcessedData([]);
     setResults(null);
+    setVerification(null);
     setIsExpanded(false);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -163,6 +169,7 @@ const BulkImportModal = ({
       setError(null);
       setProcessedData([]);
       setResults(null);
+      setVerification(null);
       setSelectedFile(file);
     }
   }, []);
@@ -176,6 +183,7 @@ const BulkImportModal = ({
       setError(null);
       setProcessedData([]);
       setResults(null);
+      setVerification(null);
       setSelectedFile(file);
     }
   }, []);
@@ -193,16 +201,29 @@ const BulkImportModal = ({
     processAbortController.current = new AbortController();
 
     try {
-      const data = await processImportFile(
+      // Columns that must not repeat within one file; in edit mode the
+      // matchKey too (two rows editing the same record would clash).
+      const uniqueKeys = effectiveFieldMapping
+        .filter((field) => field.unique)
+        .map((field) => field.key);
+      if (
+        isEditMode &&
+        importConfig.matchKey &&
+        !uniqueKeys.includes(importConfig.matchKey)
+      ) {
+        uniqueKeys.push(importConfig.matchKey);
+      }
+
+      const result = await verifyImportFile(
         selectedFile,
         effectiveFieldMapping,
+        { uniqueKeys },
         (progressData) => {
           if (processAbortController.current?.signal.aborted) {
             throw new Error("Operation cancelled");
           }
           setProgress(progressData);
         },
-        (error) => setError(error.message),
         processAbortController.current.signal,
       );
 
@@ -210,15 +231,10 @@ const BulkImportModal = ({
         return;
       }
 
-      setProcessedData(data);
+      setVerification(result);
+      setProcessedData(result.valid.map((row) => row.data));
       setImportStatus("ready");
-      setProgress({
-        status: "ready",
-        message: isEditMode
-          ? `Successfully processed ${data.length} items. Ready to update.`
-          : `Successfully processed ${data.length} items. Ready to import.`,
-        totalItems: data.length,
-      });
+      setProgress({ status: "ready", totalItems: result.valid.length });
     } catch (err) {
       if (err.name === "AbortError" || err.message === "Operation cancelled") {
         return;
@@ -257,6 +273,21 @@ const BulkImportModal = ({
         return;
       }
 
+      // bulk*Items index by position in the valid list - point results back
+      // at spreadsheet rows, and include rows skipped at verification.
+      const validRows = verification?.valid || [];
+      const toSheetIndex = (entry) => ({
+        ...entry,
+        index: (validRows[entry.index]?.rowNumber ?? entry.index + 2) - 1,
+      });
+      results.successful = results.successful.map(toSheetIndex);
+      results.failed = results.failed.map(toSheetIndex);
+      results.skipped = toSkippedResults(
+        verification?.invalid || [],
+        effectiveFieldMapping,
+      );
+      results.total = verification?.total ?? results.total;
+
       setResults(results);
       setImportStatus("success");
       setProgress({
@@ -264,6 +295,7 @@ const BulkImportModal = ({
         message: isEditMode
           ? `Update complete! ${results.successful.length} items updated successfully.`
           : `Import complete! ${results.successful.length} items created successfully.`,
+        skipped: results.skipped.length,
         successful: results.successful.length,
         failed: results.failed.length,
         total: results.total,
@@ -289,6 +321,15 @@ const BulkImportModal = ({
       importConfig.sampleFilename || "sample_import",
     );
   }, [importConfig]);
+
+  const handleDownloadProblems = useCallback(() => {
+    if (!verification?.invalid?.length) return;
+    downloadVerificationReport(
+      verification.invalid,
+      effectiveFieldMapping,
+      `${importConfig?.sampleFilename || "import"}_problems`,
+    );
+  }, [verification, effectiveFieldMapping, importConfig]);
 
   const handleDownloadResults = useCallback(() => {
     if (!results || !importConfig) return;
@@ -701,41 +742,146 @@ const BulkImportModal = ({
                             className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
                           >
                             <FileText className="w-4 h-4" />
-                            Process File
+                            Verify File
                           </button>
                         )}
 
-                        {importStatus === "ready" && (
+                        {importStatus === "ready" && verification && (
                           <div className="space-y-3">
-                            <div className="p-3 bg-primary/10 border border-primary/20 rounded-lg">
-                              <p className="text-sm text-primary font-medium">
-                                {isEditMode
-                                  ? "Ready to update"
-                                  : "Ready to import"}{" "}
-                                {processedData.length} items
-                              </p>
+                            {/* Verification summary */}
+                            <div className="grid grid-cols-3 gap-2 text-center">
+                              <div className="rounded-lg border border-border bg-muted/30 p-2">
+                                <div className="text-lg font-bold text-card-foreground">
+                                  {verification.total}
+                                </div>
+                                <div className="text-xs text-muted-foreground">
+                                  Rows in file
+                                </div>
+                              </div>
+                              <div className="rounded-lg border border-success/30 bg-success/10 p-2">
+                                <div className="text-lg font-bold text-success">
+                                  {verification.valid.length}
+                                </div>
+                                <div className="text-xs text-success/80">
+                                  Will be {isEditMode ? "updated" : "created"}
+                                </div>
+                              </div>
+                              <div
+                                className={`rounded-lg border p-2 ${
+                                  verification.invalid.length
+                                    ? "border-destructive/30 bg-destructive/10"
+                                    : "border-border bg-muted/30"
+                                }`}
+                              >
+                                <div
+                                  className={`text-lg font-bold ${
+                                    verification.invalid.length
+                                      ? "text-destructive"
+                                      : "text-card-foreground"
+                                  }`}
+                                >
+                                  {verification.invalid.length}
+                                </div>
+                                <div
+                                  className={`text-xs ${
+                                    verification.invalid.length
+                                      ? "text-destructive/80"
+                                      : "text-muted-foreground"
+                                  }`}
+                                >
+                                  Will be skipped
+                                </div>
+                              </div>
                             </div>
 
-                            <div className="flex gap-2 flex-wrap">
-                              {/* VIEW DATA BUTTON */}
-                              {!isExpanded && (
-                                <button
-                                  onClick={() => setIsExpanded(true)}
-                                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium border border-border bg-card hover:bg-muted text-card-foreground rounded-md transition-colors"
-                                >
-                                  <Eye className="w-4 h-4" />
-                                  View Data
-                                </button>
-                              )}
+                            {/* Problem rows */}
+                            {verification.invalid.length > 0 && (
+                              <div className="rounded-lg border border-destructive/20 bg-destructive/5 p-3">
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                  <p className="text-xs font-medium text-destructive">
+                                    Rows with problems (not{" "}
+                                    {isEditMode ? "updated" : "imported"}):
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={handleDownloadProblems}
+                                    className="flex items-center gap-1 px-2 py-1 text-xs font-medium text-muted-foreground hover:text-card-foreground hover:bg-muted rounded-md transition-colors"
+                                  >
+                                    <Download className="w-3.5 h-3.5" />
+                                    Download problems
+                                  </button>
+                                </div>
+                                <div className="max-h-48 overflow-y-auto space-y-1">
+                                  {verification.invalid
+                                    .slice(0, 200)
+                                    .map((entry) => (
+                                      <div
+                                        key={entry.rowNumber}
+                                        className="text-xs text-destructive/90 flex gap-2"
+                                      >
+                                        <span className="font-mono opacity-70 whitespace-nowrap">
+                                          Row {entry.rowNumber}
+                                        </span>
+                                        <span className="break-words flex-1">
+                                          {entry.errors
+                                            .map(
+                                              (e) => `${e.field}: ${e.error}`,
+                                            )
+                                            .join("; ")}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  {verification.invalid.length > 200 && (
+                                    <p className="text-xs text-muted-foreground">
+                                      ...and {verification.invalid.length - 200}{" "}
+                                      more - download the problems file to see
+                                      all of them.
+                                    </p>
+                                  )}
+                                </div>
+                                <p className="text-xs text-muted-foreground mt-2">
+                                  {verification.valid.length > 0
+                                    ? `Fix these rows and re-upload, or continue to ${isEditMode ? "update" : "import"} only the ${verification.valid.length} valid row(s).`
+                                    : "Nothing to import - fix these rows and upload the file again."}
+                                </p>
+                              </div>
+                            )}
 
+                            {verification.valid.length > 0 && (
+                              <div className="flex gap-2 flex-wrap">
+                                {/* VIEW DATA BUTTON */}
+                                {!isExpanded && (
+                                  <button
+                                    onClick={() => setIsExpanded(true)}
+                                    className="flex-1 flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium border border-border bg-card hover:bg-muted text-card-foreground rounded-md transition-colors"
+                                  >
+                                    <Eye className="w-4 h-4" />
+                                    View Valid Rows
+                                  </button>
+                                )}
+
+                                <button
+                                  onClick={handleBulkCreate}
+                                  className="flex-[2] flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium bg-success/80 text-success-foreground rounded-md hover:bg-success/90 transition-colors"
+                                >
+                                  <Upload className="w-4 h-4" />
+                                  {isEditMode ? "Update" : "Import"}{" "}
+                                  {verification.valid.length} valid row
+                                  {verification.valid.length === 1 ? "" : "s"}
+                                </button>
+                              </div>
+                            )}
+
+                            {verification.valid.length === 0 && (
                               <button
-                                onClick={handleBulkCreate}
-                                className="flex-[2] flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium bg-success/80 text-success-foreground rounded-md hover:bg-success/90 transition-colors"
+                                type="button"
+                                onClick={handleRemoveFile}
+                                className="w-full flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium bg-primary text-primary-foreground rounded-md hover:bg-primary/90 transition-colors"
                               >
                                 <Upload className="w-4 h-4" />
-                                {isEditMode ? "Start Update" : "Start Import"}
+                                Upload fixed file
                               </button>
-                            </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -798,7 +944,9 @@ const BulkImportModal = ({
                           </button>
                         </div>
                       </div>
-                      <div className="grid grid-cols-3 gap-4 text-sm mb-2">
+                      <div
+                        className={`grid ${results.skipped?.length ? "grid-cols-4" : "grid-cols-3"} gap-4 text-sm mb-2`}
+                      >
                         <div className="text-center">
                           <div className="font-bold text-success">
                             {results.successful.length}
@@ -813,6 +961,16 @@ const BulkImportModal = ({
                             Failed
                           </div>
                         </div>
+                        {results.skipped?.length > 0 && (
+                          <div className="text-center">
+                            <div className="font-bold text-warning">
+                              {results.skipped.length}
+                            </div>
+                            <div className="text-warning/80 text-xs">
+                              Skipped
+                            </div>
+                          </div>
+                        )}
                         <div className="text-center">
                           <div className="font-bold text-card-foreground">
                             {results.total}
@@ -840,7 +998,7 @@ const BulkImportModal = ({
                                 >
                                   <div className="flex gap-2">
                                     <span className="font-mono opacity-70">
-                                      #{failed.index + 1}:
+                                      Row {failed.index + 1}:
                                     </span>
                                     <span className="break-words flex-1">
                                       {failed.error}
