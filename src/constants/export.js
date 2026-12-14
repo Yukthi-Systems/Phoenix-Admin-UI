@@ -15,6 +15,34 @@
  * <https://www.gnu.org/licenses/>.
  */
 
+// --- Helpers for email_flow_logs -------------------------------------------
+// Excel rejects cells longer than 32,767 characters; meta_data JSON can exceed it.
+const MAX_CELL_LENGTH = 32000;
+const toCellText = (value) => {
+  if (value === null || value === undefined) return "";
+  let text = value;
+  if (typeof value === "object") {
+    try {
+      text = JSON.stringify(value);
+    } catch {
+      text = String(value);
+    }
+  }
+  text = String(text);
+  return text.length > MAX_CELL_LENGTH
+    ? `${text.slice(0, MAX_CELL_LENGTH)}... [truncated]`
+    : text;
+};
+const joinList = (value) =>
+  Array.isArray(value) ? value.join(", ") : toCellText(value);
+const toUtcText = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toISOString().replace("T", " ").slice(0, 19);
+};
+
 export const FIELD_MAPPINGS = {
   cautions: [
     {
@@ -1038,6 +1066,26 @@ export const FIELD_MAPPINGS = {
     { header: "Track ID", key: "details.action_track_id" },
     { header: "Response Message", key: "details.action_respone_message" },
     { header: "User Agent", key: "user_agent" },
+  ],
+
+  // Email Flow Logs (ClickHouse mail_flow_logs). Rows are passed through
+  // normalizeMailFlowLog before export, so list fields are arrays of strings
+  // and meta_data is an object. Timestamps are exported in UTC.
+  email_flow_logs: [
+    { header: "Email Time (UTC)", key: "email_timestamp", transform: toUtcText },
+    { header: "Log Time (UTC)", key: "log_timestamp", transform: toUtcText },
+    { header: "EUID", key: "euid" },
+    { header: "Type", key: "type" },
+    { header: "Status", key: "status" },
+    { header: "Status Description", key: "status_description" },
+    { header: "From", key: "from_email_id" },
+    { header: "To", key: "to_email_ids", transform: joinList },
+    { header: "Domains", key: "email_domains", transform: joinList },
+    { header: "Subject", key: "subject" },
+    { header: "Spam Score", key: "meta_data.spam_score", transform: toCellText },
+    { header: "Debug Message", key: "meta_data.debug_info.message", transform: toCellText },
+    { header: "SPF Result", key: "meta_data.debug_info.spf_result", transform: toCellText },
+    { header: "Metadata (JSON)", key: "meta_data", transform: toCellText },
   ],
 
   imap_sync: [

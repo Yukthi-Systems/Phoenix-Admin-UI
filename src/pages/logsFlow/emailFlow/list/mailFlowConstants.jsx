@@ -141,3 +141,83 @@ export const getTypeIcon = (type, size = "w-4 h-4") => {
     <Icon className={`${size} ${style?.color || "text-muted-foreground"}`} />
   );
 };
+
+// ---------------------------------------------------------------------------
+// Log normalisation
+// meta_data is a ClickHouse JSON column, so its shape differs per log type
+// (Outgoing vs Incoming, etc.) and fields can arrive as strings, numbers,
+// objects or arrays. Rendering an object/array directly as a React child, or
+// calling .map/.substring on a non-array/non-string, crashes the whole page.
+// Everything the UI renders goes through these helpers first.
+// ---------------------------------------------------------------------------
+
+const parseMaybeJSON = (value) => {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return value;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return value;
+  }
+};
+
+const isPlainObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+
+export const asObject = (value) => {
+  const parsed = parseMaybeJSON(value);
+  return isPlainObject(parsed) ? parsed : {};
+};
+
+export const asArray = (value) => {
+  const parsed = parseMaybeJSON(value);
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed === null || parsed === undefined || parsed === "") return [];
+  return [parsed];
+};
+
+// Safe text for any value: never returns an object, so it is always a valid
+// React child.
+export const toDisplayText = (value) => {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "object") {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+};
+
+const toTextList = (value) =>
+  asArray(value).map(toDisplayText).filter(Boolean);
+
+// Returns a display-safe copy of a mail flow log row.
+export const normalizeMailFlowLog = (log) => {
+  if (!isPlainObject(log)) return {};
+  const metaData = asObject(log.meta_data);
+
+  return {
+    ...log,
+    euid: toDisplayText(log.euid),
+    subject: toDisplayText(log.subject),
+    from_email_id: toDisplayText(log.from_email_id),
+    to_email_ids: toTextList(log.to_email_ids),
+    email_domains: toTextList(log.email_domains),
+    type: toDisplayText(log.type),
+    status: toDisplayText(log.status),
+    status_description: toDisplayText(log.status_description),
+    meta_data: {
+      ...metaData,
+      debug_info: asObject(metaData.debug_info),
+      received_headers: asArray(metaData.received_headers).map((header) => {
+        const parsed = parseMaybeJSON(header);
+        return isPlainObject(parsed)
+          ? parsed
+          : { received_header_from: toDisplayText(parsed) };
+      }),
+    },
+  };
+};

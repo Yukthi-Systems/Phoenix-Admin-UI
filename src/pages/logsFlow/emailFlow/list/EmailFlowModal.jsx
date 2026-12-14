@@ -39,14 +39,18 @@ import {
   getStatusIcon,
   getTypeColor,
   getTypeIcon,
+  normalizeMailFlowLog,
+  toDisplayText,
 } from "./mailFlowConstants";
 
-const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
+const EmailFlowLogDetailsModal = ({ isOpen, emailLog: rawEmailLog, onClose }) => {
   const [showRawData, setShowRawData] = useState(false);
   const [showMetaData, setShowMetaData] = useState(false);
   const toast = useToastify();
   const { formatUserDateNice } = useUserTimezone();
-  if (!emailLog) return null;
+  if (!rawEmailLog) return null;
+  // Display-safe copy; the raw row is still what "Raw JSON Data" shows/copies.
+  const emailLog = normalizeMailFlowLog(rawEmailLog);
 
   const copyToClipboard = (text, label) => {
     navigator.clipboard.writeText(text);
@@ -58,7 +62,9 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
 
     const now = new Date();
     const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return "Unknown time";
     const diffMs = now - date;
+    if (diffMs < 0) return "Just now";
     const diffMins = Math.floor(diffMs / (1000 * 60));
     const diffHours = Math.floor(diffMins / 60);
     const diffDays = Math.floor(diffHours / 24);
@@ -77,16 +83,12 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
     {
       key: "to_email_ids",
       label: "To",
-      value: Array.isArray(emailLog.to_email_ids)
-        ? emailLog.to_email_ids.join(", ")
-        : emailLog.to_email_ids,
+      value: emailLog.to_email_ids.join(", "),
     },
     {
       key: "email_domains",
       label: "Domains",
-      value: Array.isArray(emailLog.email_domains)
-        ? emailLog.email_domains.join(", ")
-        : emailLog.email_domains,
+      value: emailLog.email_domains.join(", "),
     },
     { key: "type", label: "Type", value: emailLog.type },
     { key: "status", label: "Status", value: emailLog.status },
@@ -114,10 +116,11 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
   ];
 
   // Metadata information
-  const metaData = emailLog.meta_data || {};
-  const debugInfo = metaData.debug_info || {};
-  const receivedHeaders = metaData.received_headers || [];
-  const spamScore = metaData.spam_score;
+  const metaData = emailLog.meta_data;
+  const debugInfo = metaData.debug_info;
+  const receivedHeaders = metaData.received_headers;
+  const spamScore = toDisplayText(metaData.spam_score);
+  const spfResult = toDisplayText(debugInfo.spf_result);
 
   return (
     <ViewModelBox
@@ -254,18 +257,20 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
               Debug Information
             </h4>
 
-            {debugInfo.message ? (
+            {Object.keys(debugInfo).length > 0 ? (
               <div className="space-y-4">
-                <div className="bg-muted/50 p-3 rounded border">
-                  <span className="text-sm text-muted-foreground font-medium">
-                    Message
-                  </span>
-                  <p className="text-sm text-foreground mt-1 break-words">
-                    {debugInfo.message}
-                  </p>
-                </div>
+                {debugInfo.message && (
+                  <div className="bg-muted/50 p-3 rounded border">
+                    <span className="text-sm text-muted-foreground font-medium">
+                      Message
+                    </span>
+                    <p className="text-sm text-foreground mt-1 break-words">
+                      {toDisplayText(debugInfo.message)}
+                    </p>
+                  </div>
+                )}
 
-                {debugInfo.spf_result && (
+                {spfResult && (
                   <div className="bg-muted/50 p-3 rounded border">
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-muted-foreground font-medium">
@@ -273,14 +278,14 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
                       </span>
                       <span
                         className={`text-sm font-bold uppercase ${
-                          debugInfo.spf_result === "pass"
+                          spfResult.toLowerCase() === "pass"
                             ? "text-success"
-                            : debugInfo.spf_result === "fail"
+                            : spfResult.toLowerCase() === "fail"
                               ? "text-destructive"
                               : "text-warning"
                         }`}
                       >
-                        {debugInfo.spf_result}
+                        {spfResult}
                       </span>
                     </div>
                   </div>
@@ -300,9 +305,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
                           .replace(/\b\w/g, (l) => l.toUpperCase())}
                       </span>
                       <span className="text-sm text-foreground break-words">
-                        {typeof value === "object"
-                          ? JSON.stringify(value)
-                          : String(value)}
+                        {toDisplayText(value)}
                       </span>
                     </div>
                   ))}
@@ -350,7 +353,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
                               From:{" "}
                             </span>
                             <span className="text-foreground font-mono text-xs bg-background px-2 py-1 rounded">
-                              {header.received_header_from || "Unknown"}
+                              {toDisplayText(header.received_header_from) || "Unknown"}
                             </span>
                           </div>
                           <div>
@@ -358,7 +361,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
                               By:{" "}
                             </span>
                             <span className="text-foreground font-mono text-xs bg-background px-2 py-1 rounded">
-                              {header.received_header_by || "Unknown"}
+                              {toDisplayText(header.received_header_by) || "Unknown"}
                             </span>
                           </div>
                         </div>
@@ -382,7 +385,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
                                   For:{" "}
                                 </span>
                                 <span className="text-foreground font-mono text-xs bg-background px-2 py-1 rounded">
-                                  {header.received_header_for}
+                                  {toDisplayText(header.received_header_for)}
                                 </span>
                               </div>
                             )}
@@ -479,7 +482,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
                     size="sm"
                     onClick={() =>
                       copyToClipboard(
-                        JSON.stringify(emailLog, null, 2),
+                        JSON.stringify(rawEmailLog, null, 2),
                         "Raw JSON data",
                       )
                     }
@@ -490,7 +493,7 @@ const EmailFlowLogDetailsModal = ({ isOpen, emailLog, onClose }) => {
                   </Button>
                 </div>
                 <pre className="whitespace-pre-wrap text-left text-xs p-4 font-mono text-foreground overflow-auto max-h-80 leading-relaxed">
-                  {JSON.stringify(emailLog, null, 2)}
+                  {JSON.stringify(rawEmailLog, null, 2)}
                 </pre>
               </div>
             </div>

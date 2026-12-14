@@ -26,7 +26,7 @@ import {
 } from "@tanstack/react-table";
 import moment from "moment-timezone";
 import { useAtomValue } from "jotai";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { emailLogDefaultValue } from "./emailLogDefaultValue";
 import { validationSchema } from "./validateSchema";
 import { yupResolver } from "@hookform/resolvers/yup";
@@ -37,19 +37,32 @@ import { Input, SelectField } from "@/components/common/Inputs";
 import { useGetEmailLogs, useGetEmailLogsReq } from "@/hooks/useLogs";
 import { userInfoAtom } from "@/store/userInfo";
 import { DomainInfiniteSelectField } from "@/components/common/infiniteSelectors/DomainInfiniteSelectionField";
-import { Mail, Clock, Activity, User, Filter, Calendar } from "lucide-react";
+import {
+  Mail,
+  Clock,
+  Activity,
+  User,
+  Filter,
+  Calendar,
+  Download,
+} from "lucide-react";
 import EmailFlowLogDetailsModal from "./EmailFlowModal";
 import {
   getStatusColor,
   getStatusIcon,
   getTypeColor,
   getTypeIcon,
+  normalizeMailFlowLog,
   statusOptions,
   typeOptions,
 } from "./mailFlowConstants";
 import { useUserTimezone } from "@/hooks/useTimezone";
 import DateTimeRangePicker from "@/components/common/DateRangePicker";
 import { useTablePagination } from "@/hooks/useTablePagination";
+import useExport from "@/hooks/useExport";
+import ExportModal from "@/components/common/ExportModal";
+import { FIELD_MAPPINGS } from "@/constants/export";
+import { getEmailLogs } from "@/api/logs";
 
 function EmailFlowLog() {
   const { organization_id } = useAtomValue(userInfoAtom);
@@ -176,6 +189,11 @@ function EmailFlowLog() {
     if (!message && status) message = `${fallback} (HTTP ${status})`;
     if (!message && err?.code === "ECONNABORTED")
       message = `${fallback}: the server took too long to respond`;
+    // No response object = the browser hid it. For an API that is reachable,
+    // that almost always means the server crashed (bare 500 without CORS
+    // headers), not that the network is down.
+    if (!message && err?.request && !err?.response)
+      message = `${fallback}: the server returned an error with no readable response (likely a server crash - check the Admin API logs)`;
     if (!message) message = `${fallback}: ${err?.message || "network error"}`;
     return data?.traceback_id
       ? `${message} (Ref: ${data.traceback_id})`
@@ -221,6 +239,11 @@ function EmailFlowLog() {
           setTotalCount(response?.total_count || 0);
         },
         onError: (err) => {
+          // Don't leave the previous search's rows on screen as if they
+          // matched the current filters.
+          setLogList([]);
+          setTotalPages(1);
+          setTotalCount(0);
           toast("error", getApiErrorMessage(err, "Failed to fetch email logs"));
         },
       },
@@ -279,7 +302,8 @@ function EmailFlowLog() {
   };
 
   const handleShow = (row) => {
-    setSelected(row.original);
+    // Hand the modal the untouched API row so "Raw JSON Data" stays exact.
+    setSelected(logList[row.index] ?? row.original);
     setShow(true);
   };
 
@@ -347,7 +371,7 @@ function EmailFlowLog() {
         meta: { align: "left" },
         cell: ({ getValue }) => {
           const toEmails = getValue();
-          const emailArray = Array.isArray(toEmails) ? toEmails : [toEmails];
+          const emailArray = Array.isArray(toEmails) ? toEmails : [];
           const displayEmail = emailArray[0];
           const hasMore = emailArray.length > 1;
           const truncatedEmail =
@@ -415,13 +439,12 @@ function EmailFlowLog() {
           const timestamp = getValue();
           if (!timestamp)
             return <span className="text-muted-foreground">N/A</span>;
-          const date = new Date(timestamp);
           return (
             <div className="flex items-center gap-2">
               <Clock className="w-4 h-4 text-muted-foreground" />
               <div>
                 <div className="text-sm font-medium text-foreground">
-                  {formatUserDateNice(date)}
+                  {formatUserDateNice(timestamp)}
                 </div>
               </div>
             </div>
@@ -432,8 +455,53 @@ function EmailFlowLog() {
     [permissions],
   );
 
+  // Display-safe rows: a log with an unexpected field shape (e.g. from_email_id
+  // or meta_data not being what the cells expect) must not crash the table.
+  const tableRows = useMemo(
+    () => (Array.isArray(logList) ? logList : []).map(normalizeMailFlowLog),
+    [logList],
+  );
+
+  // Export: fetches every page matching the current filters (same request as
+  // "Search Logs") and normalises each row so lists/meta_data export cleanly.
+  const fetchEmailLogsForExport = useCallback(
+    async ({ page, pageSize }) => {
+      const formValues = getValues();
+      if (!formValues.domain_name) {
+        throw new Error("Please select a domain first");
+      }
+      const response = await getEmailLogs(
+        buildSearchPayload(formValues),
+        page,
+        pageSize,
+      );
+      return {
+        ...response,
+        data: (Array.isArray(response?.data) ? response.data : []).map(
+          normalizeMailFlowLog,
+        ),
+      };
+    },
+    // buildSearchPayload only depends on organization_id and the timezone.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [getValues, organization_id, userTimezone],
+  );
+
+  const {
+    isExportModalOpen,
+    exportConfig,
+    handleExport,
+    handleExportModalClose,
+    isExportAvailable,
+  } = useExport(
+    "email_flow_logs",
+    fetchEmailLogsForExport,
+    {},
+    FIELD_MAPPINGS.email_flow_logs,
+  );
+
   const table = useReactTable({
-    data: logList,
+    data: tableRows,
     columns,
     pageCount: totalPages,
     manualPagination: true,
@@ -586,6 +654,24 @@ function EmailFlowLog() {
                   >
                     Clear Filters
                   </button>
+
+                  {/* Export Button */}
+                  {isExportAvailable && (
+                    <button
+                      type="button"
+                      onClick={handleExport}
+                      disabled={totalCount === 0 || isPending}
+                      className="bg-background text-foreground hover:bg-muted border-border flex h-10 w-fit items-center gap-2 rounded border px-4 shadow-sm transition-all duration-200 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
+                      title={
+                        totalCount === 0
+                          ? "No email flow logs to export"
+                          : "Export Email Flow Logs"
+                      }
+                    >
+                      <Download className="h-4 w-4" />
+                      Export
+                    </button>
+                  )}
                 </div>
               </div>
             </form>
@@ -660,6 +746,14 @@ function EmailFlowLog() {
         isOpen={show}
         emailLog={selected}
         onClose={handleCancel}
+      />
+
+      <ExportModal
+        isOpen={isExportModalOpen}
+        onClose={handleExportModalClose}
+        exportConfig={exportConfig}
+        title="Export Email Flow Logs"
+        description="Export email flow logs matching the current filters (domain, date range, etc.). This may take a few minutes for large date ranges."
       />
     </>
   );
