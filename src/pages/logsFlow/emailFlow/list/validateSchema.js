@@ -16,8 +16,25 @@
  */
 
 import * as Yup from "yup";
+
+// EUIDs are stored as 32 hex characters (a UUID without dashes). The dashed
+// UUID form (8-4-4-4-12) never matches, so it is rejected rather than
+// silently returning no results.
+export const EUID_PATTERN = /^[0-9a-fA-F]{32}$/;
+export const EUID_ERROR =
+  "Enter the EUID as 32 characters without dashes (not the UUID format)";
+export const isValidEuid = (value) =>
+  !value || EUID_PATTERN.test(String(value).trim());
+
 export const validationSchema = Yup.object().shape({
   domain_name: Yup.string().required("Domain selection is required"),
+  euid: Yup.string()
+    .trim()
+    .test(
+      "euid-format",
+      EUID_ERROR,
+      (value) => !value || !value.includes("-") && EUID_PATTERN.test(value),
+    ),
   date_range: Yup.object()
     .shape({
       startDate: Yup.date().nullable().notRequired(),

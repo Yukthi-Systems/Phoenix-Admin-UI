@@ -28,7 +28,7 @@ import moment from "moment-timezone";
 import { useAtomValue } from "jotai";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { emailLogDefaultValue } from "./emailLogDefaultValue";
-import { validationSchema } from "./validateSchema";
+import { EUID_ERROR, isValidEuid, validationSchema } from "./validateSchema";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { useForm, Controller } from "react-hook-form";
 import Table from "@/components/shared/Table";
@@ -209,9 +209,11 @@ function EmailFlowLog() {
 
   // Builds the request body without mutating the form's own values.
   const buildSearchPayload = (values) => {
-    const { date_range, to_email_ids, ...rest } = values;
+    const { date_range, to_email_ids, euid, ...rest } = values;
     return {
       ...removeEmptyValues(rest),
+      // Stored lowercase; the form has already rejected the dashed UUID form.
+      ...(euid ? { euid: String(euid).trim().toLowerCase() } : {}),
       date_range: convertDateRangeForAPI(date_range),
       to_email_ids: parseEmailList(to_email_ids),
       organization_id,
@@ -470,6 +472,10 @@ function EmailFlowLog() {
       if (!formValues.domain_name) {
         throw new Error("Please select a domain first");
       }
+      // Export reads the form directly (no submit), so re-check the EUID.
+      if (!isValidEuid(formValues.euid)) {
+        throw new Error(EUID_ERROR);
+      }
       const response = await getEmailLogs(
         buildSearchPayload(formValues),
         page,
@@ -588,7 +594,7 @@ function EmailFlowLog() {
                   name="euid"
                   register={register}
                   errors={errors}
-                  placeholder="Enter EUID"
+                  placeholder="32-character EUID (no dashes)"
                 />
 
                 <Input
