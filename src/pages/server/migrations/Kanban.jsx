@@ -19,7 +19,9 @@ import React, { useState } from "react";
 import { DndProvider } from "react-dnd";
 import { HTML5Backend } from "react-dnd-html5-backend";
 import ServerColumn from "./ServerColumn";
-import { Server } from "lucide-react";
+import { Server, AlertTriangle } from "lucide-react";
+import EditModelBox from "@/components/common/EditModelBox";
+import { Button } from "@/components/common/Buttons";
 import {
   useStartMailboxMigration,
   useStartManualMailboxMigration,
@@ -32,6 +34,8 @@ const ServerMigrationKanban = ({ selectedServers, isManualMode }) => {
   const [selectedMailboxQuotas, setSelectedMailboxQuotas] = useState({});
   const [migrationQueue, setMigrationQueue] = useState([]);
   const [activeMigrations, setActiveMigrations] = useState(new Set());
+  // Auto-mode migrations waiting for explicit confirmation
+  const [pendingAutoMigration, setPendingAutoMigration] = useState(null);
 
   // Hooks for both Automatic and Manual migration
   const { mutateAsync: startAutoMigration } = useStartMailboxMigration();
@@ -108,6 +112,30 @@ const ServerMigrationKanban = ({ selectedServers, isManualMode }) => {
       return;
     }
 
+    const mode = isManualMode ? "MANUAL" : "AUTO";
+    const request = { emails, sourceServerId, targetServerId, mailboxQuotas };
+
+    // Auto mode starts a background migration that locks the mailboxes'
+    // domain status until it finishes - never start it without an explicit
+    // confirmation.
+    if (mode === "AUTO") {
+      setPendingAutoMigration({ ...request, targetServer });
+      return;
+    }
+
+    await runMigrations(request, mode);
+  };
+
+  const confirmAutoMigration = async () => {
+    const request = pendingAutoMigration;
+    setPendingAutoMigration(null);
+    if (request) await runMigrations(request, "AUTO");
+  };
+
+  const runMigrations = async (
+    { emails, sourceServerId, targetServerId, mailboxQuotas },
+    mode,
+  ) => {
     const newMigrations = emails.map((email) => ({
       id: `${email}-${Date.now()}-${Math.random()}`,
       email,
@@ -117,7 +145,9 @@ const ServerMigrationKanban = ({ selectedServers, isManualMode }) => {
         mailboxQuotas[email] ?? selectedMailboxQuotas[email],
       ),
       status: "PENDING",
-      mode: isManualMode ? "MANUAL" : "AUTO",
+      // The mode is fixed when the migration is requested, so the endpoint
+      // used always matches what the user saw/confirmed.
+      mode,
     }));
 
     setMigrationQueue((prev) => [...prev, ...newMigrations]);
@@ -155,8 +185,10 @@ const ServerMigrationKanban = ({ selectedServers, isManualMode }) => {
         email: migration.email,
       };
 
-      // Select the API based on the passed prop (isManualMode from parent)
-      const migrationPromise = isManualMode
+      const isManual = migration.mode === "MANUAL";
+
+      // Select the API based on the mode captured for this migration
+      const migrationPromise = isManual
         ? startManualMigration(migrationPayload)
         : startAutoMigration(migrationPayload);
 
@@ -171,7 +203,7 @@ const ServerMigrationKanban = ({ selectedServers, isManualMode }) => {
 
       toast(
         "success",
-        `[${isManualMode ? "Manual" : "Auto"}] Migration started for ${migration.email}`,
+        `[${isManual ? "Manual" : "Auto"}] Migration started for ${migration.email}`,
       );
 
       // Invalidate queries to refresh lists
@@ -253,6 +285,50 @@ const ServerMigrationKanban = ({ selectedServers, isManualMode }) => {
 
   return (
     <DndProvider backend={HTML5Backend}>
+      <EditModelBox
+        isOpen={!!pendingAutoMigration}
+        label="Confirm Auto Mode Migration"
+        handleCancel={() => setPendingAutoMigration(null)}
+      >
+        {pendingAutoMigration && (
+          <div className="space-y-4 max-w-lg text-left">
+            <div className="flex items-start gap-3 p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:border-amber-900 dark:text-amber-400">
+              <AlertTriangle className="w-5 h-5 flex-shrink-0 mt-0.5" />
+              <p className="text-sm">
+                You are in <span className="font-semibold">AUTO mode</span>.
+                This starts a background migration and the domain cannot be
+                locked until it completes. Switch to Manual mode if you only
+                want to move the mailbox.
+              </p>
+            </div>
+            <div className="text-sm text-foreground space-y-1">
+              <p>
+                <span className="font-semibold">Target:</span>{" "}
+                {pendingAutoMigration.targetServer?.host_name}
+              </p>
+              <p className="font-semibold">
+                Mailboxes ({pendingAutoMigration.emails.length}):
+              </p>
+              <ul className="max-h-40 overflow-y-auto list-disc pl-5 text-muted-foreground">
+                {pendingAutoMigration.emails.map((email) => (
+                  <li key={email}>{email}</li>
+                ))}
+              </ul>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => setPendingAutoMigration(null)}
+              >
+                Cancel
+              </Button>
+              <Button variant="warning" onClick={confirmAutoMigration}>
+                Start Auto Migration
+              </Button>
+            </div>
+          </div>
+        )}
+      </EditModelBox>
       <div className="w-full space-y-6">
         {/* Kanban Columns */}
         <div

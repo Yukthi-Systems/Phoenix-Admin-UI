@@ -15,9 +15,9 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import { selectedServersAtom } from "@/store/server";
-import { useAtomValue } from "jotai";
-import React, { useState } from "react";
+import { migrationModeAtom, selectedServersAtom } from "@/store/server";
+import { useAtom, useAtomValue } from "jotai";
+import React, { useEffect, useState } from "react";
 import ServerSelector from "./ServerMultiSelector";
 import ServerMigrationKanban from "./Kanban";
 import { Switch } from "@/components/common/Switch";
@@ -31,13 +31,21 @@ const ServerMigrations = () => {
   const serverList = useAtomValue(selectedServersAtom);
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
 
+  // Mode is persisted (see migrationModeAtom) and defaults to MANUAL, so
+  // leaving the page or reloading it no longer flips it back to Auto.
+  const [migrationMode, setMigrationMode] = useAtom(migrationModeAtom);
+
   const { control, watch } = useForm({
     defaultValues: {
-      isManualMode: false,
+      isManualMode: migrationMode !== "AUTO",
     },
   });
 
   const isManualMode = watch("isManualMode");
+
+  useEffect(() => {
+    setMigrationMode(isManualMode ? "MANUAL" : "AUTO");
+  }, [isManualMode, setMigrationMode]);
 
   const handleServersChange = (servers) => {
     setSelectedServers(servers);

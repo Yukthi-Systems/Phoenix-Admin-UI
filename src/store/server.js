@@ -25,3 +25,16 @@ export const selectedServersAtom = atomWithStorage(
     getOnInit: true,
   },
 );
+
+// Mailbox migration mode on the Mail Migration page: "MANUAL" or "AUTO".
+// Persisted so it survives navigating away (e.g. to Domain Status to lock a
+// domain) and page reloads - it used to be page-local state that silently
+// reset to Auto on every remount. Defaults to the safe MANUAL mode.
+export const migrationModeAtom = atomWithStorage(
+  "mail_migration_mode",
+  "MANUAL",
+  undefined,
+  {
+    getOnInit: true,
+  },
+);
