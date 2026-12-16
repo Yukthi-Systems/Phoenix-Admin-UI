@@ -158,6 +158,23 @@ function FileSizeLimitRow({ value, onValueChange, disabled }) {
 }
 
 // ---------------------------------------------------------------------------
+// Quota validation
+// ---------------------------------------------------------------------------
+// Starting quota for an org that has never configured chat. A 0 GB quota
+// lets the config be created but users then cannot open chat (login fails
+// with no explanation), so never fall back to 0.
+const DEFAULT_CHAT_QUOTA_GB = 5;
+
+function getQuotaError(value, availableSize) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return "Enter a quota greater than 0 GB - chat cannot be used without storage.";
+  }
+  if (value > availableSize) {
+    return `Exceeds available: ${availableSize} GB`;
+  }
+  return null;
+}
+
 // Quota row
 // ---------------------------------------------------------------------------
 function QuotaRow({
@@ -168,6 +185,7 @@ function QuotaRow({
   disabled,
   isQuotaChanged,
   updateDisabledReason = null,
+  quotaError = null,
 }) {
   const parentOrg = useAtomValue(parentOrgAtom);
   return (
@@ -198,14 +216,18 @@ function QuotaRow({
               min={1}
               max={parentOrg?.available_size || 0}
               disabled={disabled}
-              value={value}
-              onChange={(e) => onValueChange(Number(e.target.value))}
+              value={Number.isFinite(value) ? value : ""}
+              onChange={(e) =>
+                onValueChange(
+                  e.target.value === "" ? NaN : Number(e.target.value),
+                )
+              }
               className={`w-28 rounded-lg border border-border bg-background px-3 py-1.5 text-right text-sm text-foreground
                 outline-none ring-0 transition-colors
                 focus:border-primary focus:ring-2 focus:ring-primary/20
                 ${disabled ? "cursor-not-allowed opacity-50" : ""}
                 ${
-                  value > (parentOrg?.available_size || 0)
+                  quotaError
                     ? "border-destructive text-destructive focus:border-destructive focus:ring-destructive/20"
                     : ""
                 }`}
@@ -218,7 +240,7 @@ function QuotaRow({
               disabled ||
               isUpdating ||
               !!updateDisabledReason ||
-              value > (parentOrg?.available_size || 0)
+              !!quotaError
             }
             title={updateDisabledReason || undefined}
             className={`rounded-lg px-4 py-1.5 text-xs font-medium shadow transition-all disabled:opacity-50 ${
@@ -230,9 +252,9 @@ function QuotaRow({
             {isUpdating ? "Updating..." : "Update Quota"}
           </button>
         </div>
-        {value > (parentOrg?.available_size || 0) && (
-          <p className="mr-[110px] text-[10px] font-medium text-destructive">
-            Exceeds available: {parentOrg?.available_size || 0} GB
+        {quotaError && (
+          <p className="max-w-xs text-right text-[10px] font-medium text-destructive">
+            {quotaError}
           </p>
         )}
       </div>
@@ -310,12 +332,27 @@ export default function ChatPreferencePage() {
         enableGroupChat: config?.data?.enable_group_chat,
         enableFileSharing: config?.data?.enable_file_sharing,
         fileSizeLimit: config?.data?.file_size_limit_mb,
-        quotaAllocated: config?.data?.quota_allocated || 0,
+        quotaAllocated:
+          config?.data?.quota_allocated ||
+          // New org: pre-fill a usable quota (capped to what's available)
+          // instead of 0. An existing config saved with 0 stays 0 and is
+          // flagged by the quota validation below.
+          (!config?.data?.updated_at
+            ? Math.min(DEFAULT_CHAT_QUOTA_GB, parentOrg?.available_size || 0)
+            : 0),
       };
       setPrefs(mapped);
       setSavedPrefs(mapped);
     }
+    // Only re-map when the config loads: re-running on available_size
+    // changes would wipe the admin's in-progress edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config]);
+
+  const quotaError = getQuotaError(
+    prefs.quotaAllocated,
+    parentOrg?.available_size || 0,
+  );
 
   const toggle = useCallback(
     (key) => setPrefs((prev) => ({ ...prev, [key]: !prev[key] })),
@@ -325,12 +362,8 @@ export default function ChatPreferencePage() {
   const handleSave = async () => {
     if (!canSave || !organization_id) return;
 
-    const maxQuota = parentOrg?.available_size || 0;
-    if (prefs.quotaAllocated > maxQuota) {
-      toast(
-        "error",
-        `Quota allocated (${prefs.quotaAllocated} GB) cannot exceed available storage (${maxQuota} GB).`,
-      );
+    if (quotaError) {
+      toast("error", quotaError);
       return;
     }
 
@@ -361,12 +394,8 @@ export default function ChatPreferencePage() {
   const handleUpdateQuota = async () => {
     if (!organization_id) return;
 
-    const maxQuota = parentOrg?.available_size || 0;
-    if (prefs.quotaAllocated > maxQuota) {
-      toast(
-        "error",
-        `Quota allocated (${prefs.quotaAllocated} GB) cannot exceed available storage (${maxQuota} GB).`,
-      );
+    if (quotaError) {
+      toast("error", quotaError);
       return;
     }
 
@@ -409,7 +438,7 @@ export default function ChatPreferencePage() {
           disabled={
             !canSave ||
             isSaving ||
-            prefs.quotaAllocated > (parentOrg?.available_size || 0)
+            !!quotaError
           }
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-all
             hover:bg-primary/90
@@ -529,6 +558,7 @@ export default function ChatPreferencePage() {
                 ? "Chat isn't configured yet - the quota is saved with Create Configuration"
                 : null
             }
+            quotaError={quotaError}
           />
         </div>
 
