@@ -76,8 +76,7 @@ export const filtersPolicyValidationSchema = Yup.object().shape({
               wDomain.toLowerCase() === b.toLowerCase()
             ) {
               return this.createError({
-                message:
-                  "Cannot add or whitelist an email address while its domain is blacklisted",
+                message: `Cannot allow '${w}' because its domain '${b}' is in the Blocked list. Remove one of them to save.`,
               });
             }
 
@@ -129,8 +128,7 @@ export const filtersPolicyValidationSchema = Yup.object().shape({
               wDomain.toLowerCase() === b.toLowerCase()
             ) {
               return this.createError({
-                message:
-                  "This domain cannot be blocked because one or more email addresses from it are whitelisted.",
+                message: `Cannot block domain '${b}' because '${w}' from it is in the Allowed list. Remove one of them to save.`,
               });
             }
 
