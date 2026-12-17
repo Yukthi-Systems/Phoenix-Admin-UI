@@ -47,11 +47,13 @@ import {
   FileText,
   SquarePen,
   Trash2,
+  Tag,
 } from "lucide-react";
 import DataErrorWithReload from "@/components/common/DataErrorWithReload";
 import { useUserTimezone } from "@/hooks/useTimezone";
 import { InfoCard, InfoItem } from "@/components/common/InfoCard";
 import CopyButton from "@/components/common/CopyId";
+import { InfoTooltip } from "@/components/common/InfoTooltip";
 
 function ViewForwardingPolicy() {
   const toast = useToastify();
@@ -123,7 +125,14 @@ function ViewForwardingPolicy() {
     </div>
   );
 
-  const ForwardingRuleCard = ({ title, items, icon: Icon, type = "email" }) => {
+  const ForwardingRuleCard = ({
+    title,
+    items,
+    icon: Icon,
+    type = "email",
+    help = "",
+    emptyText = "",
+  }) => {
     const getItemDisplay = (item) => {
       if (type === "email") {
         return item;
@@ -137,7 +146,15 @@ function ViewForwardingPolicy() {
     const displayItems = isArray ? items : [];
 
     return (
-      <InfoCard icon={Icon} title={title}>
+      <InfoCard
+        icon={Icon}
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            {title}
+            {help && <InfoTooltip text={help} />}
+          </span>
+        }
+      >
         {displayItems.length > 0 ? (
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {displayItems.map((item, index) => (
@@ -154,7 +171,7 @@ function ViewForwardingPolicy() {
         ) : (
           <div className="p-3 bg-muted/20 rounded text-center">
             <span className="text-xs text-muted-foreground">
-              No {title.toLowerCase()} configured
+              {emptyText || `No ${title.toLowerCase()} configured`}
             </span>
           </div>
         )}
@@ -286,19 +303,32 @@ function ViewForwardingPolicy() {
               {/* Forwarding Rules Grid */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 <ForwardingRuleCard
-                  title="Forward To Addresses"
+                  title="Forward To"
                   items={data?.forward_to_emails}
                   icon={User}
                   type="email"
+                  help="Where matching mail is sent. Every address listed receives its own copy - there is no primary or secondary recipient."
+                  emptyText="No forward address set - matching mail is not forwarded anywhere"
                 />
 
                 <ForwardingRuleCard
-                  title="From Emails"
+                  title="Only From These Senders"
                   items={data?.from_emails}
                   icon={Mail}
                   type="email"
+                  help="Sender filter. Only mail sent FROM one of these addresses is forwarded. This is not the mailbox being forwarded - that is set by assigning this policy to a mailbox. Empty means mail from any sender."
+                  emptyText="No sender filter - mail from any sender is forwarded"
                 />
               </div>
+
+              <ForwardingRuleCard
+                title="Subject Contains"
+                items={data?.subject_contains}
+                icon={Tag}
+                type="email"
+                help="Subject filter. Mail is forwarded only if its subject contains one of these words or phrases. Empty means mail with any subject."
+                emptyText="No subject filter - mail with any subject is forwarded"
+              />
 
               {/* Additional Information Card */}
               {data?.policy_description && (

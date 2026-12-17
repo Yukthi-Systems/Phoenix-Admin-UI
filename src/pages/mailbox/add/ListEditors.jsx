@@ -381,6 +381,7 @@ export const ListEditorEmail = ({
   type = "text",
   hasDropdown = false,
   domainName = "",
+  emptyHint = "Add emails or domains using the input above",
 }) => {
   const toast = useToastify();
   const [newItem, setNewItem] = useState("");
@@ -513,9 +514,7 @@ export const ListEditorEmail = ({
         {list.length === 0 ? (
           <div className="text-center py-8 text-muted-foreground">
             <p className="text-sm">No entries added yet</p>
-            <p className="text-xs mt-1">
-              Add emails or domains using the input above
-            </p>
+            <p className="text-xs mt-1">{emptyHint}</p>
           </div>
         ) : (
           <>

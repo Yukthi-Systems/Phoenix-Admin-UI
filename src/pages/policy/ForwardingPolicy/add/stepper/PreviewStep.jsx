@@ -116,7 +116,7 @@ const PreviewStep = ({
           Review Configuration
         </h3>
         <p className="text-muted-foreground mt-1 text-sm">
-          Please review all settings before creating the Distribution policy
+          Please review all settings before creating the Forwarding policy
         </p>
       </div>
 
@@ -146,14 +146,16 @@ const PreviewStep = ({
         />
       </PreviewSection>
 
-      {/* Distributions */}
-      {(forwardToEmails.length > 0 || forwardToEmails.length > 0) && (
-        <PreviewSection title="Distributions">
+      {/* Forwarding rules */}
+      {(forwardToEmails.length > 0 ||
+        fromEmails.length > 0 ||
+        subjectContains.length > 0) && (
+        <PreviewSection title="Forwarding Rules">
           {forwardToEmails.length > 0 && (
-            <PreviewList label="Forward To Emails" items={forwardToEmails} />
+            <PreviewList label="Forward To" items={forwardToEmails} />
           )}
           {fromEmails.length > 0 && (
-            <PreviewList label="From Emails" items={fromEmails} />
+            <PreviewList label="Only From These Senders" items={fromEmails} />
           )}
           {subjectContains.length > 0 && (
             <PreviewList label="Subject Contains" items={subjectContains} />
@@ -170,11 +172,11 @@ const PreviewStep = ({
           <div className="text-left">
             <h4 className="text-foreground font-semibold">Ready to Create</h4>
             <p className="text-muted-foreground mt-1 text-sm">
-              Distribution policy{" "}
+              Forwarding policy{" "}
               <span className="text-foreground font-semibold">
                 {formData.policy_name}
               </span>{" "}
-              is configured and ready to be created. Click "Create Distribution
+              is configured and ready to be created. Click "Create Forwarding
               Policy" to proceed.
             </p>
           </div>
