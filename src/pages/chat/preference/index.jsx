@@ -160,10 +160,17 @@ function FileSizeLimitRow({ value, onValueChange, disabled }) {
 // ---------------------------------------------------------------------------
 // Quota validation
 // ---------------------------------------------------------------------------
-// Starting quota for an org that has never configured chat. A 0 GB quota
-// lets the config be created but users then cannot open chat (login fails
-// with no explanation), so never fall back to 0.
-const DEFAULT_CHAT_QUOTA_GB = 5;
+// A 0 GB quota lets the config be created but users then cannot open chat
+// (login fails with no explanation), so the quota must always be > 0. There
+// is no default: an org that has never configured chat starts with an empty
+// field and the admin has to enter a value.
+
+// available_size is allocated - utilized, which carries floating point noise
+// (e.g. 5.099999999999994). Round to 2 decimals for display and comparison.
+function roundGB(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+}
 
 function getQuotaError(value, availableSize) {
   if (!Number.isFinite(value) || value <= 0) {
@@ -188,6 +195,7 @@ function QuotaRow({
   quotaError = null,
 }) {
   const parentOrg = useAtomValue(parentOrgAtom);
+  const availableSize = roundGB(parentOrg?.available_size);
   return (
     <div
       className={`flex items-start justify-between gap-4 rounded-xl border border-border bg-card p-5 transition-all duration-200 ${
@@ -214,7 +222,7 @@ function QuotaRow({
             <input
               type="number"
               min={1}
-              max={parentOrg?.available_size || 0}
+              max={availableSize}
               disabled={disabled}
               value={Number.isFinite(value) ? value : ""}
               onChange={(e) =>
@@ -334,24 +342,19 @@ export default function ChatPreferencePage() {
         fileSizeLimit: config?.data?.file_size_limit_mb,
         quotaAllocated:
           config?.data?.quota_allocated ||
-          // New org: pre-fill a usable quota (capped to what's available)
-          // instead of 0. An existing config saved with 0 stays 0 and is
+          // New org: no default - leave the field empty so the admin must
+          // enter a quota. An existing config saved with 0 stays 0; both are
           // flagged by the quota validation below.
-          (!config?.data?.updated_at
-            ? Math.min(DEFAULT_CHAT_QUOTA_GB, parentOrg?.available_size || 0)
-            : 0),
+          (!config?.data?.updated_at ? NaN : 0),
       };
       setPrefs(mapped);
       setSavedPrefs(mapped);
     }
-    // Only re-map when the config loads: re-running on available_size
-    // changes would wipe the admin's in-progress edits.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config]);
 
   const quotaError = getQuotaError(
     prefs.quotaAllocated,
-    parentOrg?.available_size || 0,
+    roundGB(parentOrg?.available_size),
   );
 
   const toggle = useCallback(
