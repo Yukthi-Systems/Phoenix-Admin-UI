@@ -71,7 +71,7 @@ function InvoicePreviewModal({
       <div className="bg-card flex h-[90vh] w-full max-w-5xl flex-col rounded-lg">
         {/* Header */}
         <div className="flex items-center justify-between border-b p-4">
-          <div>
+          <div className="text-left">
             <h2 className="text-foreground text-xl font-semibold">
               Invoice Preview
             </h2>

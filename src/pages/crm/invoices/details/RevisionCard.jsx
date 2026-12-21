@@ -204,7 +204,9 @@ const RevisionCard = ({
                   >
                     {item.description}
                   </p>
-                  <p className="text-muted-foreground">Rate: {item.rate}</p>
+                  <p className="text-muted-foreground">
+                    Rate: {item.rate ? `₹${item.rate}` : "-"}
+                  </p>
                 </div>
                 <div className="text-right ml-2">
                   <p className="font-semibold text-foreground">

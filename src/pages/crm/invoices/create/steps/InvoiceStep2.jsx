@@ -202,7 +202,7 @@ function InvoiceStep2({
                 Invoice Template
               </h2>
               <p className="text-sm text-muted-foreground">
-                Choose the template version for your invoice
+                Choose the type of invoice
               </p>
             </div>
           </div>
@@ -213,10 +213,10 @@ function InvoiceStep2({
               <div className="flex items-center justify-between ">
                 <div>
                   <h3 className="text-sm font-medium text-foreground mb-1 text-left">
-                    Template Version
+                    Invoice Type
                   </h3>
                   <p className="text-xs text-muted-foreground">
-                    Select between standard templates
+                    Choose a tax invoice or a proforma invoice
                   </p>
                 </div>
 
@@ -316,7 +316,7 @@ function InvoiceStep2({
             {/* Items Header */}
             <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-4 py-2 bg-muted/50 rounded-lg text-sm font-medium text-muted-foreground">
               <div className="col-span-6">Description</div>
-              <div className="col-span-2 text-center">Rate</div>
+              <div className="col-span-2 text-center">Rate (₹)</div>
               <div className="col-span-3 text-center">Amount (₹)</div>
               <div className="col-span-1 text-center">Action</div>
             </div>

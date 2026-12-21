@@ -72,7 +72,7 @@ const revisionSchema = yup.object({
     is: "standard-v2",
     then: (schema) =>
       schema
-        .required("Domain is required for Template V2")
+        .required("Domain is required for a proforma invoice")
         .min(3, "Domain must be at least 3 characters")
         .max(100, "Domain must not exceed 100 characters"),
     otherwise: (schema) => schema.notRequired(),
@@ -82,7 +82,7 @@ const revisionSchema = yup.object({
     is: "standard-v2",
     then: (schema) =>
       schema
-        .required("Period is required for Template V2")
+        .required("Period is required for a proforma invoice")
         .min(2, "Period must be at least 2 characters")
         .max(50, "Period must not exceed 50 characters"),
     otherwise: (schema) => schema.notRequired(),
@@ -556,7 +556,7 @@ function CreateRevision() {
                     Invoice Template
                   </h2>
                   <p className="text-muted-foreground text-sm">
-                    Choose the template version for your revision
+                    Choose the invoice type for this revision
                   </p>
                 </div>
               </div>
@@ -567,10 +567,10 @@ function CreateRevision() {
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-foreground mb-1 text-left text-sm font-medium">
-                        Template Version
+                        Invoice Type
                       </h3>
                       <p className="text-muted-foreground text-xs">
-                        Select between standard templates
+                        Choose a tax invoice or a proforma invoice
                       </p>
                     </div>
 
@@ -682,7 +682,7 @@ function CreateRevision() {
                 {/* Items Header */}
                 <div className="bg-muted/50 text-muted-foreground hidden gap-3 rounded-lg px-4 py-2 text-sm font-medium sm:grid sm:grid-cols-12">
                   <div className="col-span-6">Description</div>
-                  <div className="col-span-2 text-center">Rate</div>
+                  <div className="col-span-2 text-center">Rate (₹)</div>
                   <div className="col-span-3 text-center">Amount (₹)</div>
                   <div className="col-span-1 text-center">Action</div>
                 </div>

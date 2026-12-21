@@ -606,7 +606,7 @@ function CreateCopy() {
                 {/* Items Header */}
                 <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-4 py-2 bg-muted/50 rounded-lg text-sm font-medium text-muted-foreground">
                   <div className="col-span-6">Description</div>
-                  <div className="col-span-2 text-center">Rate</div>
+                  <div className="col-span-2 text-center">Rate (₹)</div>
                   <div className="col-span-3 text-center">Amount (₹)</div>
                   <div className="col-span-1 text-center">Action</div>
                 </div>

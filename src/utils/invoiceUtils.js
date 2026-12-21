@@ -18,8 +18,8 @@
 import { toDateTimeLocalStringDefault } from "@/utils/dateFormat";
 
 export const INVOICE_TEMPLATE_LABELS = {
-  "standard-v1": "Standard V1 (Tax Invoice)",
-  "standard-v2": "Standard V2 (Proforma Invoice)",
+  "standard-v1": "Tax Invoice",
+  "standard-v2": "Proforma Invoice",
 };
 
 export const DEFAULT_DUE_DAYS = 30;
