@@ -22,6 +22,7 @@ import {
   Plus,
   Trash2,
   Eye,
+  Download,
   DollarSign,
   Calculator,
   ToggleLeft,
@@ -32,6 +33,8 @@ import {
 } from "lucide-react";
 import { Input, ControlledInput } from "@/components/common/Inputs";
 import { Button } from "@/components/common/Buttons";
+import { INVOICE_TEMPLATE_LABELS } from "@/utils/invoiceUtils";
+import { useInvoiceTotals } from "@/hooks/useInvoiceTotals";
 import InvoicePreviewModal from "../InvoicePreviewModal";
 import { step2DefaultValues } from "../invoiceDefaultValues";
 import { step2Schema } from "../validationSchema";
@@ -43,10 +46,11 @@ function InvoiceStep2({
   isPending,
   initialData,
 }) {
-  const [taxType, setTaxType] = useState("sgst_cgst");
+  const [taxType, setTaxType] = useState(initialData?.taxType || "sgst_cgst");
   const [showPreview, setShowPreview] = useState(false);
-  const [templateType, setTemplateType] = useState("standard-v1");
-  const [roundOffEnabled, setRoundOffEnabled] = useState(false);
+  const [templateType, setTemplateType] = useState(
+    initialData?.template_type || "standard-v1",
+  );
 
   const {
     register,
@@ -77,7 +81,6 @@ function InvoiceStep2({
   const sgstRate = parseFloat(watch("sgst_rate")) || 0;
   const cgstRate = parseFloat(watch("cgst_rate")) || 0;
   const igstRate = parseFloat(watch("igst_rate")) || 0;
-  const manualTotalAmount = watch("manual_total_amount");
   const watchedTemplateType = watch("template_type");
 
   // Update local template type when form value changes
@@ -87,67 +90,6 @@ function InvoiceStep2({
     }
   }, [watchedTemplateType]);
 
-  // Clear overrides when items change
-  useEffect(() => {
-    const itemDependencies =
-      watchedItems
-        ?.map((item) => `${item.description}-${item.rate}-${item.amount}`)
-        .join("|") || "";
-
-    if (itemDependencies && (manualTotalAmount || roundOffEnabled)) {
-      setValue("manual_total_amount", "");
-      if (roundOffEnabled) {
-        setRoundOffEnabled(false);
-      }
-    }
-  }, [
-    watchedItems,
-    setValue,
-    watchedItems,
-    setValue,
-    taxType,
-    sgstRate,
-    cgstRate,
-    igstRate,
-  ]);
-
-  // Calculate totals based on tax type
-  const calculateTotals = () => {
-    const subtotal =
-      watchedItems?.reduce((sum, item) => {
-        return sum + (parseFloat(item.amount) || 0);
-      }, 0) || 0;
-
-    let taxAmount = 0;
-    let sgstAmount = 0;
-    let cgstAmount = 0;
-    let igstAmount = 0;
-
-    if (taxType === "igst") {
-      igstAmount = (subtotal * (igstRate || 0)) / 100;
-      taxAmount = igstAmount;
-    } else {
-      sgstAmount = (subtotal * (sgstRate || 0)) / 100;
-      cgstAmount = (subtotal * (cgstRate || 0)) / 100;
-      taxAmount = sgstAmount + cgstAmount;
-    }
-
-    const calculatedTotal = subtotal + taxAmount;
-    const totalAmount = manualTotalAmount
-      ? parseFloat(manualTotalAmount)
-      : calculatedTotal;
-
-    return {
-      subtotal,
-      sgstAmount,
-      cgstAmount,
-      igstAmount,
-      taxAmount,
-      totalAmount,
-      calculatedTotal,
-    };
-  };
-
   const {
     subtotal,
     sgstAmount,
@@ -156,20 +98,20 @@ function InvoiceStep2({
     taxAmount,
     totalAmount,
     calculatedTotal,
-  } = calculateTotals();
-
-  // Handle round-off toggle
-  const handleRoundOffToggle = (enabled) => {
-    setRoundOffEnabled(enabled);
-    if (enabled) {
-      // Set manual total amount to rounded value
-      const roundedAmount = Math.round(calculatedTotal);
-      setValue("manual_total_amount", roundedAmount);
-    } else {
-      // Clear manual total amount to use calculated total
-      setValue("manual_total_amount", "");
-    }
-  };
+    manualTotalAmount,
+    roundOffEnabled,
+    roundOffAmount,
+    handleRoundOffToggle,
+    handleManualTotalChange,
+  } = useInvoiceTotals({
+    items: watchedItems,
+    taxType,
+    sgstRate,
+    cgstRate,
+    igstRate,
+    initialRoundOff: initialData?.roundOffEnabled,
+    initialManualTotal: initialData?.manualTotalAmount,
+  });
 
   // Handle template type change
   const handleTemplateTypeChange = (newTemplateType) => {
@@ -180,29 +122,6 @@ function InvoiceStep2({
     if (newTemplateType === "standard-v1") {
       setValue("domain", "");
       setValue("period", "");
-    }
-  };
-
-  // Fixed manual total change handler
-  const handleManualTotalChange = (e) => {
-    const value = e.target.value;
-
-    // Update form value
-    setValue("manual_total_amount", value);
-
-    // Disable round-off if there's a manual value
-    if (value && roundOffEnabled) {
-      setRoundOffEnabled(false);
-    }
-  };
-
-  const removeOverride = () => {
-    // Clear the manual total amount field
-    setValue("manual_total_amount", "");
-
-    // Disable round-off if it's enabled
-    if (roundOffEnabled) {
-      setRoundOffEnabled(false);
     }
   };
 
@@ -228,23 +147,11 @@ function InvoiceStep2({
       rate: "",
       amount: 0,
     });
-
-    // Reset overrides when adding new item
-    setValue("manual_total_amount", "");
-    if (roundOffEnabled) {
-      setRoundOffEnabled(false);
-    }
   };
 
   const removeItem = (index) => {
     if (fields.length > 1) {
       remove(index);
-
-      // Reset overrides when removing item
-      setValue("manual_total_amount", "");
-      if (roundOffEnabled) {
-        setRoundOffEnabled(false);
-      }
     }
   };
 
@@ -252,7 +159,7 @@ function InvoiceStep2({
     setShowPreview(true);
   };
 
-  const onSubmit = (data) => {
+  const submitInvoice = (data, options) => {
     const formattedData = {
       ...data,
       taxType,
@@ -263,24 +170,25 @@ function InvoiceStep2({
       taxAmount,
       totalAmount,
       calculatedTotal,
+      manualTotalAmount,
       sgstRate,
       cgstRate,
       igstRate,
       template_type: templateType,
       // Only send round-off data if it's actually enabled
       ...(roundOffEnabled && {
-        roundOffAmount: Math.abs(calculatedTotal - Math.round(calculatedTotal)),
+        roundOffAmount,
         roundOffEnabled: true,
       }),
     };
 
-    onComplete(formattedData);
+    onComplete(formattedData, options);
   };
 
   return (
     <>
       <form
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={handleSubmit((data) => submitInvoice(data))}
         className="divide-y divide-border"
       >
         {/* Template Selection Section */}
@@ -327,7 +235,7 @@ function InvoiceStep2({
                     ) : (
                       <ToggleLeft className="w-4 h-4" />
                     )}
-                    Standard V1
+                    {INVOICE_TEMPLATE_LABELS["standard-v1"]}
                   </button>
 
                   <button
@@ -344,7 +252,7 @@ function InvoiceStep2({
                     ) : (
                       <ToggleLeft className="w-4 h-4" />
                     )}
-                    Standard V2
+                    {INVOICE_TEMPLATE_LABELS["standard-v2"]}
                   </button>
                 </div>
               </div>
@@ -587,9 +495,8 @@ function InvoiceStep2({
               <ControlledInput
                 label="Override Total Amount (₹)"
                 type="number"
-                value={manualTotalAmount || ""}
+                value={manualTotalAmount}
                 onChange={handleManualTotalChange}
-                error={errors.manual_total_amount?.message}
                 min="0"
                 step="0.01"
                 placeholder={`Auto: ₹${calculatedTotal?.toFixed(2)}`}
@@ -688,7 +595,7 @@ function InvoiceStep2({
 
                       <span className="text-sm font-medium text-foreground">
                         {roundOffEnabled
-                          ? `₹${Math.abs(calculatedTotal - Math.round(calculatedTotal)).toFixed(2)}`
+                          ? `₹${roundOffAmount.toFixed(2)}`
                           : "₹0.00"}
                       </span>
                     </div>
@@ -705,7 +612,7 @@ function InvoiceStep2({
                           ₹{totalAmount.toFixed(2)}
                         </span>
                       </div>
-                      {manualTotalAmount && (
+                      {(manualTotalAmount || roundOffEnabled) && (
                         <div className="text-xs text-muted-foreground mt-1">
                           {roundOffEnabled
                             ? "Rounded off applied"
@@ -743,6 +650,18 @@ function InvoiceStep2({
                 Preview Invoice
               </Button>
               <Button
+                type="button"
+                variant="outline"
+                disabled={isPending}
+                onClick={handleSubmit((data) =>
+                  submitInvoice(data, { download: true }),
+                )}
+                icon={Download}
+                size="md"
+              >
+                Create & Download
+              </Button>
+              <Button
                 type="submit"
                 loading={isPending}
                 className=" bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-white shadow-lg"
@@ -769,9 +688,7 @@ function InvoiceStep2({
             igstAmount,
             template_type: templateType,
             ...(roundOffEnabled && {
-              roundOffAmount: Math.abs(
-                calculatedTotal - Math.round(calculatedTotal),
-              ),
+              roundOffAmount,
               roundOffEnabled: true,
             }),
           }}

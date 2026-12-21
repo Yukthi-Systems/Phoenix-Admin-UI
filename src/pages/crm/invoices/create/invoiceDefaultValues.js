@@ -59,6 +59,7 @@ export const step1DefaultValues = {
   description: "",
   is_paid: false,
   is_refundable: false,
+  notification_period: 7,
   client_details: null,
 };
 
@@ -74,5 +75,4 @@ export const step2DefaultValues = {
   sgst_rate: 9,
   cgst_rate: 9,
   igst_rate: 18,
-  manual_total_amount: null,
 };

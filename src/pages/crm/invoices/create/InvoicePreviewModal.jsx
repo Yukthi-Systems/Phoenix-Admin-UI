@@ -20,6 +20,7 @@ import { Button } from "@/components/common/Buttons";
 import InvoicePDFDocument from "./InvoicePDF";
 import { PDFDownloadLink, PDFViewer } from "@react-pdf/renderer";
 import { COMPANY_DATA, CLIENT_DATA, BANK_DETAILS } from "./invoiceData";
+import { getInvoiceFileName } from "@/utils/invoiceUtils";
 
 function InvoicePreviewModal({
   invoiceData,
@@ -57,15 +58,12 @@ function InvoicePreviewModal({
     // SGST + CGST details
     sgst_amount: sgstAmount,
     cgst_amount: cgstAmount,
-    sgst_rate:
-      taxType === "sgst_cgst" ? invoiceData.tax_details?.sgst_rate || 9 : 0,
-    cgst_rate:
-      taxType === "sgst_cgst" ? invoiceData.tax_details?.cgst_rate || 9 : 0,
+    sgst_rate: taxType === "sgst_cgst" ? Number(invoiceData.sgst_rate) || 0 : 0,
+    cgst_rate: taxType === "sgst_cgst" ? Number(invoiceData.cgst_rate) || 0 : 0,
 
     // IGST details
     igst_amount: igstAmount,
-    igst_rate:
-      taxType === "igst" ? invoiceData.tax_details?.igst_rate || 18 : 0,
+    igst_rate: taxType === "igst" ? Number(invoiceData.igst_rate) || 0 : 0,
   };
 
   return (
@@ -94,7 +92,7 @@ function InvoicePreviewModal({
                   bankDetails={BANK_DETAILS}
                 />
               }
-              fileName={`invoice-${invoiceData.invoice_id}.pdf`}
+              fileName={getInvoiceFileName(invoiceData.invoice_id)}
               className="bg-primary text-primary-foreground hover:bg-primary/90 flex items-center gap-2 rounded-md px-3 py-2 transition-colors"
             >
               {({ loading }) => (

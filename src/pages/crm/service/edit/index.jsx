@@ -23,6 +23,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { crmServices } from "../formValues/defaultValues";
 import { yupResolver } from "@hookform/resolvers/yup";
 import { crmServiceFormSchema } from "../formValues/validationSchema";
+import AccessDenied from "@/components/common/AccessDenied";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 import { BackButton, SubmitButton } from "@/components/common/Buttons";
 import { FormHeader } from "@/components/common/labels";
@@ -106,7 +107,6 @@ function EditCRMService() {
           created_at: EditData?.service_info?.created_at || "",
           created_by: EditData?.service_info?.created_by || "",
           node_required: EditData?.service_info?.node_required || false,
-          domain_required: EditData?.service_info?.domain_required || false,
         },
       });
     }
@@ -200,26 +200,14 @@ function EditCRMService() {
 
                       <Switch
                         control={control}
-                        name="node_required"
+                        name="info.node_required"
                         register={register}
                         watch={watch}
                         errors={errors}
-                        falseLabel="Node Not Required"
-                        falseSublabel="Service works without node assignment"
-                        trueLabel="Node Required"
-                        trueSublabel="Service needs node assignment"
-                      />
-
-                      <Switch
-                        control={control}
-                        name="domain_required"
-                        register={register}
-                        watch={watch}
-                        errors={errors}
-                        falseLabel="Domain Not Required"
-                        falseSublabel="Service works without domain"
-                        trueLabel="Domain Required"
-                        trueSublabel="Service needs domain assignment"
+                        falseLabel="In-house Server Not Required"
+                        falseSublabel="Service works without an in-house server"
+                        trueLabel="In-house Server Required"
+                        trueSublabel="Service needs an in-house server"
                       />
                     </div>
                   </div>

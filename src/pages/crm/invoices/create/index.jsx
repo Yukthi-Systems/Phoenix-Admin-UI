@@ -37,6 +37,7 @@ import InvoiceStep2 from "./steps/InvoiceStep2";
 import { useNavigate } from "react-router-dom";
 import { useUserTimezone } from "@/hooks/useTimezone";
 import { toFixedNumber } from "@/utils/numberFormat";
+import { downloadInvoiceBlob } from "@/utils/invoiceUtils";
 import { BackButton } from "@/components/common/Buttons";
 
 function InvoiceCreationWrapper() {
@@ -63,7 +64,7 @@ function InvoiceCreationWrapper() {
   };
 
   // Handle step 2 completion (form submission)
-  const handleStep2Complete = async (data) => {
+  const handleStep2Complete = async (data, { download = false } = {}) => {
     if (!step1Data) {
       toast(
         "error",
@@ -120,11 +121,11 @@ function InvoiceCreationWrapper() {
                 ? data.igstRate
                 : data.sgstRate + data.cgstRate,
             sgst_rate:
-              data.taxType === "sgst_cgst" ? parseFloat(data.sgstRate) || 9 : 0,
+              data.taxType === "sgst_cgst" ? parseFloat(data.sgstRate) || 0 : 0,
             cgst_rate:
-              data.taxType === "sgst_cgst" ? parseFloat(data.cgstRate) || 9 : 0,
+              data.taxType === "sgst_cgst" ? parseFloat(data.cgstRate) || 0 : 0,
             igst_rate:
-              data.taxType === "igst" ? parseFloat(data.igstRate) || 18 : 0,
+              data.taxType === "igst" ? parseFloat(data.igstRate) || 0 : 0,
             sgst_amount: data.sgstAmount,
             cgst_amount: data.cgstAmount,
             igst_amount: data.igstAmount,
@@ -167,11 +168,19 @@ function InvoiceCreationWrapper() {
                 formData,
               },
               {
-                onSettled: () => {
+                onSuccess: () =>
                   toast(
                     "success",
                     "Invoice created and uploaded successfully!",
-                  );
+                  ),
+                onError: () =>
+                  toast(
+                    "warning",
+                    "Invoice created, but its PDF could not be uploaded. Revise the invoice to upload it again.",
+                  ),
+                onSettled: () => {
+                  if (download)
+                    downloadInvoiceBlob(pdfBlob, step1Data.invoice_id);
 
                   navigate(`/crm/invoice`);
                   setCurrentStep(0);
@@ -218,12 +227,12 @@ function InvoiceCreationWrapper() {
         sgst_amount: combinedData.sgstAmount,
         cgst_amount: combinedData.cgstAmount,
         sgst_rate:
-          combinedData.taxType === "sgst_cgst" ? combinedData.sgstRate || 9 : 0,
+          combinedData.taxType === "sgst_cgst" ? combinedData.sgstRate || 0 : 0,
         cgst_rate:
-          combinedData.taxType === "sgst_cgst" ? combinedData.cgstRate || 9 : 0,
+          combinedData.taxType === "sgst_cgst" ? combinedData.cgstRate || 0 : 0,
         igst_amount: combinedData.igstAmount,
         igst_rate:
-          combinedData.taxType === "igst" ? combinedData.igstRate || 18 : 0,
+          combinedData.taxType === "igst" ? combinedData.igstRate || 0 : 0,
         ...(combinedData.roundOffEnabled && {
           roundOffAmount: combinedData.roundOffAmount || 0,
           roundOffEnabled: true,

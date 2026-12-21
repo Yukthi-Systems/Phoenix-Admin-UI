@@ -29,6 +29,7 @@ import ContactSelector from "../ContactSelect";
 import DateTimePicker from "@/components/common/DateTimePicker"; // Import the DateTimePicker
 import { toDateTimeLocalStringDefault } from "@/utils/dateFormat";
 import { step1DefaultValues } from "../invoiceDefaultValues";
+import { getDefaultDueDate, getTodayDateString } from "@/utils/invoiceUtils";
 import { step1Schema } from "../validationSchema";
 
 const formatDateForInput = (dateString) => {
@@ -81,7 +82,8 @@ function InvoiceStep1({
     }
     return {
       ...step1DefaultValues,
-      due_date: null,
+      invoice_date: getTodayDateString(),
+      due_date: getDefaultDueDate(),
       // Default notification settings
       notify_users: [""],
       send_notification: true,

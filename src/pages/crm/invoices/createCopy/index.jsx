@@ -26,6 +26,7 @@ import {
   DollarSign,
   Calculator,
   Eye,
+  Download,
   ArrowLeft,
   Copy,
   Plus,
@@ -53,10 +54,16 @@ import { toFixedNumber } from "@/utils/numberFormat";
 
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 import { Input, TextArea, ControlledInput } from "@/components/common/Inputs";
-import { Button } from "@/components/common/Buttons";
+import { BackButton, Button } from "@/components/common/Buttons";
 import { pdf } from "@react-pdf/renderer";
 import InvoicePDFDocument from "../create/InvoicePDF";
 import { COMPANY_DATA, BANK_DETAILS } from "../create/invoiceData";
+import {
+  downloadInvoiceBlob,
+  getDefaultDueDate,
+  getTodayDateString,
+} from "@/utils/invoiceUtils";
+import { useInvoiceTotals } from "@/hooks/useInvoiceTotals";
 import InvoicePreviewModal from "../create/InvoicePreviewModal";
 import DataLoading from "@/components/common/DataLoading";
 
@@ -81,19 +88,17 @@ const copyInvoiceSchema = yup.object().shape({
   sgst_rate: yup.number().min(0).max(100),
   cgst_rate: yup.number().min(0).max(100),
   igst_rate: yup.number().min(0).max(100),
-  manual_total_amount: yup.string().optional(),
 });
 
 // Default values
 const getDefaultValues = () => ({
   invoice_id: "",
-  invoice_date: new Date().toISOString().split("T")[0],
+  invoice_date: getTodayDateString(),
   description: "",
   items: [{ description: "", rate: "", amount: 0 }],
   sgst_rate: 9,
   cgst_rate: 9,
   igst_rate: 18,
-  manual_total_amount: "",
 });
 
 function CreateCopy() {
@@ -111,7 +116,6 @@ function CreateCopy() {
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [showAdvancedOptions, setShowAdvancedOptions] = useState(false);
   const [taxType, setTaxType] = useState("sgst_cgst");
-  const [roundOffEnabled, setRoundOffEnabled] = useState(false);
 
   // API hooks
   const {
@@ -153,7 +157,28 @@ function CreateCopy() {
   const sgstRate = parseFloat(watch("sgst_rate")) || 0;
   const cgstRate = parseFloat(watch("cgst_rate")) || 0;
   const igstRate = parseFloat(watch("igst_rate")) || 0;
-  const manualTotalAmount = watch("manual_total_amount");
+
+  const {
+    subtotal,
+    sgstAmount,
+    cgstAmount,
+    igstAmount,
+    taxAmount,
+    totalAmount,
+    calculatedTotal,
+    manualTotalAmount,
+    roundOffEnabled,
+    roundOffAmount,
+    handleRoundOffToggle,
+    handleManualTotalChange,
+    loadSavedTotals,
+  } = useInvoiceTotals({
+    items: watchedItems,
+    taxType,
+    sgstRate,
+    cgstRate,
+    igstRate,
+  });
 
   // Load original invoice data
   useEffect(() => {
@@ -169,15 +194,12 @@ function CreateCopy() {
         const originalTaxType =
           latestRevision.invoice_details?.tax_details?.tax_type || "sgst_cgst";
         setTaxType(originalTaxType);
-        setRoundOffEnabled(
-          latestRevision.invoice_details?.roundOffEnabled || false,
-        );
 
         // Pre-fill form with original data
         const items = latestRevision.invoice_details?.items || [];
         const formData = {
           invoice_id: "", // Will be set when latest invoice ID is available
-          invoice_date: new Date().toISOString().split("T")[0], // Default to today
+          invoice_date: getTodayDateString(), // Default to today
           description:
             latestRevision.revision_details?.description ||
             latestRevision.invoice_details?.description ||
@@ -192,15 +214,23 @@ function CreateCopy() {
               : [{ description: "", rate: "", amount: 0 }],
           // Add tax rate fields
           sgst_rate:
-            latestRevision.invoice_details?.tax_details?.sgst_rate || 9,
+            latestRevision.invoice_details?.tax_details?.sgst_rate ?? 9,
           cgst_rate:
-            latestRevision.invoice_details?.tax_details?.cgst_rate || 9,
+            latestRevision.invoice_details?.tax_details?.cgst_rate ?? 9,
           igst_rate:
-            latestRevision.invoice_details?.tax_details?.igst_rate || 18,
-          manual_total_amount: "",
+            latestRevision.invoice_details?.tax_details?.igst_rate ?? 18,
         };
 
         reset(formData);
+        // Only the round-off setting is copied, never a manual override
+        loadSavedTotals({
+          roundOff: latestRevision.invoice_details?.roundOffEnabled,
+          items: formData.items,
+          taxType: originalTaxType,
+          sgstRate: parseFloat(formData.sgst_rate) || 0,
+          cgstRate: parseFloat(formData.cgst_rate) || 0,
+          igstRate: parseFloat(formData.igst_rate) || 0,
+        });
         setIsDataLoaded(true);
       }
     }
@@ -222,73 +252,28 @@ function CreateCopy() {
     }
   }, [latestInvoiceData, setValue, isDataLoaded]);
 
-  // Calculate totals (using original tax details or advanced options)
-  const calculateTotals = () => {
-    if (!originalInvoice) return { subtotal: 0, taxAmount: 0, totalAmount: 0 };
+  const taxRate = taxType === "igst" ? igstRate : sgstRate + cgstRate;
 
-    const subtotal =
-      watchedItems?.reduce((sum, item) => {
-        return sum + (parseFloat(item.amount) || 0);
-      }, 0) || 0;
-
-    let taxAmount = 0;
-    let sgstAmount = 0;
-    let cgstAmount = 0;
-    let igstAmount = 0;
-
-    if (showAdvancedOptions) {
-      // Use form values for tax calculation when advanced options are shown
-      if (taxType === "igst") {
-        igstAmount = (subtotal * (igstRate || 0)) / 100;
-        taxAmount = igstAmount;
-      } else {
-        sgstAmount = (subtotal * (sgstRate || 0)) / 100;
-        cgstAmount = (subtotal * (cgstRate || 0)) / 100;
-        taxAmount = sgstAmount + cgstAmount;
-      }
-    } else {
-      // Use original tax configuration when advanced options are hidden
-      const taxDetails =
-        originalInvoice.latestRevision.invoice_details?.tax_details;
-      const taxRate = taxDetails?.tax_rate || 18;
-      taxAmount = (subtotal * taxRate) / 100;
-
-      // Calculate individual tax amounts based on original type
-      if (taxDetails?.tax_type === "igst") {
-        igstAmount = taxAmount;
-      } else {
-        sgstAmount = taxAmount / 2;
-        cgstAmount = taxAmount / 2;
-      }
-    }
-
-    const calculatedTotal = subtotal + taxAmount;
-    const totalAmount = manualTotalAmount
-      ? parseFloat(manualTotalAmount)
-      : calculatedTotal;
-
-    return {
-      subtotal,
-      taxAmount,
-      totalAmount,
-      calculatedTotal,
-      sgstAmount,
-      cgstAmount,
-      igstAmount,
-      taxDetails: originalInvoice.latestRevision.invoice_details?.tax_details,
-    };
+  // Tax breakdown for the items currently in the form
+  const currentTaxDetails = {
+    tax_type: taxType,
+    tax_amount: taxAmount,
+    tax_rate: taxRate,
+    sgst_rate: taxType === "sgst_cgst" ? sgstRate : 0,
+    cgst_rate: taxType === "sgst_cgst" ? cgstRate : 0,
+    igst_rate: taxType === "igst" ? igstRate : 0,
+    sgst_amount: sgstAmount,
+    cgst_amount: cgstAmount,
+    igst_amount: igstAmount,
   };
 
-  const {
-    subtotal,
-    taxAmount,
-    totalAmount,
-    calculatedTotal,
-    sgstAmount,
-    cgstAmount,
-    igstAmount,
-    taxDetails,
-  } = calculateTotals();
+  // Template settings are carried over from the original invoice
+  const originalDetails = originalInvoice?.latestRevision?.invoice_details;
+  const templateDetails = {
+    template_type: originalDetails?.template_type || "standard-v1",
+    ...(originalDetails?.domain && { domain: originalDetails.domain }),
+    ...(originalDetails?.period && { period: originalDetails.period }),
+  };
 
   // Handle tax type change
   const handleTaxTypeChange = (newTaxType) => {
@@ -306,70 +291,12 @@ function CreateCopy() {
     }
   };
 
-  // Handle round-off toggle
-  const handleRoundOffToggle = (enabled) => {
-    setRoundOffEnabled(enabled);
-    if (enabled) {
-      const roundedAmount = Math.round(calculatedTotal);
-      setValue("manual_total_amount", roundedAmount);
-    } else {
-      setValue("manual_total_amount", "");
-    }
-  };
-
-  // Handle manual total change
-  const handleManualTotalChange = (e) => {
-    const value = e.target.value;
-    setValue("manual_total_amount", value);
-
-    if (value && roundOffEnabled) {
-      setRoundOffEnabled(false);
-    }
-  };
-
-  // Clear overrides when items change
-  useEffect(() => {
-    if (!isDataLoaded) return;
-
-    const itemDependencies =
-      watchedItems
-        ?.map((item) => `${item.description}-${item.rate}-${item.amount}`)
-        .join("|") || "";
-
-    if (itemDependencies && (manualTotalAmount || roundOffEnabled)) {
-      setValue("manual_total_amount", "");
-      if (roundOffEnabled) {
-        setRoundOffEnabled(false);
-      }
-    }
-  }, [
-    watchedItems,
-    setValue,
-    taxType,
-    sgstRate,
-    cgstRate,
-    igstRate,
-    isDataLoaded,
-  ]);
-
   // Generate PDF blob
   const generatePDFBlob = async (formData) => {
     try {
-      const finalTaxDetails = showAdvancedOptions
-        ? {
-            tax_type: taxType,
-            tax_rate: taxType === "igst" ? igstRate : sgstRate + cgstRate,
-            sgst_rate: taxType === "sgst_cgst" ? sgstRate : 0,
-            cgst_rate: taxType === "sgst_cgst" ? cgstRate : 0,
-            igst_rate: taxType === "igst" ? igstRate : 0,
-            sgst_amount: sgstAmount,
-            cgst_amount: cgstAmount,
-            igst_amount: igstAmount,
-          }
-        : taxDetails;
-
       const invoiceDetails = {
         ...formData,
+        ...templateDetails,
         bill_number: formData.invoice_id,
         date: formData.invoice_date,
         po_date: new Date(formData.invoice_date).toLocaleDateString("en-IN"),
@@ -384,18 +311,9 @@ function CreateCopy() {
         subtotal,
         tax_amount: taxAmount,
         total_amount: totalAmount,
-        // Use final tax configuration
-        tax_type: finalTaxDetails?.tax_type || "sgst_cgst",
-        sgst_amount: finalTaxDetails?.sgst_amount || 0,
-        cgst_amount: finalTaxDetails?.cgst_amount || 0,
-        sgst_rate: finalTaxDetails?.sgst_rate || 9,
-        cgst_rate: finalTaxDetails?.cgst_rate || 9,
-        igst_amount: finalTaxDetails?.igst_amount || 0,
-        igst_rate: finalTaxDetails?.igst_rate || 18,
+        ...currentTaxDetails,
         ...(roundOffEnabled && {
-          roundOffAmount: Math.abs(
-            calculatedTotal - Math.round(calculatedTotal),
-          ),
+          roundOffAmount,
           roundOffEnabled: true,
         }),
       };
@@ -420,7 +338,7 @@ function CreateCopy() {
   };
 
   // Handle form submission
-  const onSubmit = async (formData) => {
+  const submitInvoice = async (formData, { download = false } = {}) => {
     try {
       // Generate PDF blob
       const pdfBlob = await generatePDFBlob(formData);
@@ -429,32 +347,21 @@ function CreateCopy() {
       const originalRevision = originalInvoice.latestRevision;
       const originalInvoiceData = originalInvoice.invoice;
 
-      // Prepare final tax details
-      const finalTaxDetails = showAdvancedOptions
-        ? {
-            tax_type: taxType,
-            tax_rate: taxType === "igst" ? igstRate : sgstRate + cgstRate,
-            sgst_rate: taxType === "sgst_cgst" ? sgstRate : 0,
-            cgst_rate: taxType === "sgst_cgst" ? cgstRate : 0,
-            igst_rate: taxType === "igst" ? igstRate : 0,
-            sgst_amount: sgstAmount,
-            cgst_amount: cgstAmount,
-            igst_amount: igstAmount,
-            total_amount: toFixedNumber(totalAmount),
-          }
-        : {
-            ...taxDetails,
-            total_amount: toFixedNumber(totalAmount),
-          };
+      const finalTaxDetails = {
+        ...currentTaxDetails,
+        total_amount: toFixedNumber(totalAmount),
+      };
 
       // Prepare initial data (using original settings but new dates)
       const initialData = {
-        alerts: originalInvoiceData.alerts || {
-          notification_period: 7,
+        alerts: {
           notify_users: ["accounts@yukthi.com"],
           send_notification: true,
+          ...originalInvoiceData.alerts,
+          notification_period:
+            originalInvoiceData.alerts?.notification_period || 7,
         },
-        due_date: convertToUTC(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)), // 7 days from now
+        due_date: convertToUTC(getDefaultDueDate()),
         invoice_date: convertToUTC(formData.invoice_date),
         invoice_id: formData.invoice_id,
         is_paid: false, // Always unpaid for new copy
@@ -483,17 +390,9 @@ function CreateCopy() {
             rate: item.rate || "",
           })),
           tax_details: finalTaxDetails,
-          template_type:
-            originalRevision.invoice_details?.template_type || "standard-v1",
+          ...templateDetails,
           roundOffEnabled: roundOffEnabled,
           total_amount: subtotal,
-          // Include template-specific fields if they exist
-          ...(originalRevision.invoice_details?.domain && {
-            domain: originalRevision.invoice_details.domain,
-          }),
-          ...(originalRevision.invoice_details?.period && {
-            period: originalRevision.invoice_details.period,
-          }),
         },
         invoice_id: formData.invoice_id,
         revision_date: convertToUTC(formData.invoice_date),
@@ -523,11 +422,19 @@ function CreateCopy() {
                 formData: formDataObj,
               },
               {
-                onSettled: () => {
+                onSuccess: () =>
                   toast(
                     "success",
                     "Invoice created and uploaded successfully!",
-                  );
+                  ),
+                onError: () =>
+                  toast(
+                    "warning",
+                    "Invoice created, but its PDF could not be uploaded. Revise the invoice to upload it again.",
+                  ),
+                onSettled: () => {
+                  if (download)
+                    downloadInvoiceBlob(pdfBlob, formData.invoice_id);
 
                   navigate(`/crm/invoice`);
                 },
@@ -619,7 +526,7 @@ function CreateCopy() {
           </div>
 
           <form
-            onSubmit={handleSubmit(onSubmit)}
+            onSubmit={handleSubmit((data) => submitInvoice(data))}
             className="divide-y divide-border"
           >
             {/* Basic Details Section */}
@@ -803,7 +710,7 @@ function CreateCopy() {
                     {!showAdvancedOptions ? (
                       <div className="flex items-center justify-between py-2 border-b border-border">
                         <span className="text-sm text-muted-foreground">
-                          Tax ({taxDetails?.tax_rate || 18}%)
+                          Tax ({taxRate}%)
                         </span>
                         <span className="text-base font-medium text-foreground">
                           ₹{taxAmount?.toFixed(2)}
@@ -967,9 +874,8 @@ function CreateCopy() {
                           <ControlledInput
                             label="Override Total Amount (₹)"
                             type="number"
-                            value={manualTotalAmount || ""}
+                            value={manualTotalAmount}
                             onChange={handleManualTotalChange}
-                            error={errors.manual_total_amount?.message}
                             min="0"
                             step="0.01"
                             placeholder={`Auto: ₹${calculatedTotal?.toFixed(2)}`}
@@ -997,7 +903,7 @@ function CreateCopy() {
 
                           <span className="text-sm font-medium text-foreground">
                             {roundOffEnabled
-                              ? `₹${Math.abs(calculatedTotal - Math.round(calculatedTotal)).toFixed(2)}`
+                              ? `₹${roundOffAmount.toFixed(2)}`
                               : "₹0.00"}
                           </span>
                         </div>
@@ -1028,7 +934,7 @@ function CreateCopy() {
                           ₹{totalAmount.toFixed(2)}
                         </span>
                       </div>
-                      {manualTotalAmount && (
+                      {(manualTotalAmount || roundOffEnabled) && (
                         <div className="text-xs text-muted-foreground mt-1">
                           {roundOffEnabled
                             ? "Rounded off applied"
@@ -1064,6 +970,18 @@ function CreateCopy() {
                     Preview
                   </Button>
                   <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isPending}
+                    onClick={handleSubmit((data) =>
+                      submitInvoice(data, { download: true }),
+                    )}
+                    icon={Download}
+                    size="md"
+                  >
+                    Create & Download
+                  </Button>
+                  <Button
                     type="submit"
                     loading={isPending}
                     className="bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-white shadow-lg"
@@ -1083,28 +1001,9 @@ function CreateCopy() {
           invoiceData={{
             ...originalInvoice.latestRevision.revision_details,
             ...getValues(),
-            subtotal,
-            taxAmount,
-            totalAmount,
-            taxType: showAdvancedOptions
-              ? taxType
-              : taxDetails?.tax_type || "sgst_cgst",
-            sgstAmount: showAdvancedOptions
-              ? sgstAmount
-              : taxDetails?.sgst_amount || 0,
-            cgstAmount: showAdvancedOptions
-              ? cgstAmount
-              : taxDetails?.cgst_amount || 0,
-            igstAmount: showAdvancedOptions
-              ? igstAmount
-              : taxDetails?.igst_amount || 0,
-            template_type:
-              originalInvoice.latestRevision.invoice_details?.template_type ||
-              "standard-v1",
+            ...templateDetails,
             ...(roundOffEnabled && {
-              roundOffAmount: Math.abs(
-                calculatedTotal - Math.round(calculatedTotal),
-              ),
+              roundOffAmount,
               roundOffEnabled: true,
             }),
           }}
@@ -1116,18 +1015,10 @@ function CreateCopy() {
           subtotal={subtotal}
           taxAmount={taxAmount}
           totalAmount={totalAmount}
-          taxType={
-            showAdvancedOptions ? taxType : taxDetails?.tax_type || "sgst_cgst"
-          }
-          sgstAmount={
-            showAdvancedOptions ? sgstAmount : taxDetails?.sgst_amount || 0
-          }
-          cgstAmount={
-            showAdvancedOptions ? cgstAmount : taxDetails?.cgst_amount || 0
-          }
-          igstAmount={
-            showAdvancedOptions ? igstAmount : taxDetails?.igst_amount || 0
-          }
+          taxType={taxType}
+          sgstAmount={sgstAmount}
+          cgstAmount={cgstAmount}
+          igstAmount={igstAmount}
         />
       )}
     </div>

@@ -15,21 +15,18 @@
  * <https://www.gnu.org/licenses/>.
  */
 
-import {
-  useFetchInvoiceWithRevisions,
-  useDownloadInvoiceRevision,
-} from "@/hooks/useInvoice";
+import { useFetchInvoiceWithRevisions } from "@/hooks/useInvoice";
+import { useInvoiceFile } from "@/hooks/useInvoiceFile";
 import { userInfoAtom } from "@/store/userInfo";
 import { userProfileAtom } from "@/store/userProfile";
 import { useAtomValue } from "jotai";
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 import { BackButton, IconButton, Button } from "@/components/common/Buttons";
 import StatusBadge from "@/components/common/StatusBadge";
 import DataFechError from "@/components/common/DataFechError";
 import AccessDenied from "@/components/common/AccessDenied";
-import { useToastify } from "@/hooks/useToastify";
 import {
   FileText,
   DollarSign,
@@ -39,8 +36,10 @@ import {
   Info,
   Edit,
   Copy,
+  Eye,
 } from "lucide-react";
 import RevisionCard from "./RevisionCard";
+import InvoiceFilePreview from "../InvoiceFilePreview";
 import { useUserTimezone } from "@/hooks/useTimezone";
 import { InfoCard, InfoItem } from "@/components/common/InfoCard";
 import DropdownButton from "@/components/common/DropdownButton";
@@ -50,9 +49,9 @@ const InvoiceDetails = () => {
   const navigate = useNavigate();
   const userInfo = useAtomValue(userInfoAtom);
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
-  const toast = useToastify();
 
-  const [downloadingRevision, setDownloadingRevision] = useState(null);
+  const { preview, pending, closePreview, previewInvoice, downloadInvoice } =
+    useInvoiceFile();
   const { formatUserDateNice, formatUserDateOnly } = useUserTimezone();
   const searchParams = new URLSearchParams(location.search);
   const invoiceId = searchParams.get("invoice_id");
@@ -61,7 +60,6 @@ const InvoiceDetails = () => {
     userInfo.organization_id,
     invoiceId,
   );
-  const { mutate: downloadRevision } = useDownloadInvoiceRevision();
   const invoice = data?.data?.invoice;
   const revisions = data?.data?.revisions || [];
   const latestRevision = revisions[0];
@@ -115,38 +113,11 @@ const InvoiceDetails = () => {
     );
   }
 
-  const handleDownloadRevision = (revisionId) => {
-    setDownloadingRevision(revisionId);
-
-    downloadRevision(
-      { organization_id: userInfo.organization_id, revision_id: revisionId },
-      {
-        onSuccess: (response) => {
-          toast("success", "Invoice revision downloaded successfully!");
-
-          // Create blob and download
-          const blob = new Blob([response], { type: "application/pdf" });
-          const url = window.URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `invoice-revision-${revisionId}.pdf`;
-          document.body.appendChild(a);
-          a.click();
-          window.URL.revokeObjectURL(url);
-          document.body.removeChild(a);
-
-          setDownloadingRevision(null);
-        },
-        onError: (error) => {
-          toast(
-            "error",
-            error?.message || "Failed to download invoice revision",
-          );
-          setDownloadingRevision(null);
-        },
-      },
-    );
-  };
+  const getFileTarget = (revision) => ({
+    organization_id: userInfo.organization_id,
+    invoice_id: invoice?.invoice_id,
+    revision_id: revision.revision_id,
+  });
 
   return (
     <div className="min-h-screen bg-background">
@@ -165,6 +136,17 @@ const InvoiceDetails = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {latestRevision && (
+              <Button
+                variant="outline"
+                size="md"
+                icon={Eye}
+                disabled={!!pending}
+                onClick={() => previewInvoice(getFileTarget(latestRevision))}
+              >
+                Preview Invoice
+              </Button>
+            )}
             {permissions?.includes("crm:invoice:edit") && (
               <Button
                 onClick={() =>
@@ -272,7 +254,11 @@ const InvoiceDetails = () => {
               <InfoItem
                 label="Notifications"
                 value="Enabled"
-                sublabel={`${invoice.alerts.notification_period} days`}
+                sublabel={
+                  invoice.alerts.notification_period
+                    ? `${invoice.alerts.notification_period} days`
+                    : "Period not set"
+                }
               />
             )}
             {invoice?.alerts?.send_notification &&
@@ -312,8 +298,9 @@ const InvoiceDetails = () => {
                   key={revision.revision_id}
                   revision={revision}
                   isLatest={false}
-                  onDownload={handleDownloadRevision}
-                  isDownloading={downloadingRevision === revision.revision_id}
+                  onPreview={() => previewInvoice(getFileTarget(revision))}
+                  onDownload={() => downloadInvoice(getFileTarget(revision))}
+                  isBusy={!!pending}
                 />
               ))
             ) : (
@@ -343,6 +330,8 @@ const InvoiceDetails = () => {
           </div>
         </div>
       </div>
+
+      <InvoiceFilePreview preview={preview} onClose={closePreview} />
     </div>
   );
 };
