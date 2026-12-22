@@ -30,34 +30,64 @@ import { yupResolver } from "@hookform/resolvers/yup";
 import * as yup from "yup";
 import { useToastify } from "@/hooks/useToastify";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
-import { BackButton, SubmitButton } from "@/components/common/Buttons";
-import { FormHeader } from "@/components/common/labels";
-import { Checkbox, Input } from "@/components/common/Inputs";
+import { BackButton, Button } from "@/components/common/Buttons";
+import DateTimePicker from "@/components/common/DateTimePicker";
+import { Input } from "@/components/common/Inputs";
 import ReactSelect from "@/components/common/Dropdown";
 import AccessDenied from "@/components/common/AccessDenied";
 import DataLoading from "@/components/common/DataLoading";
 import DataErrorWithReload from "@/components/common/DataErrorWithReload";
-import {
-  toDateTimeLocalStringDefault,
-  toLocalISOString,
-} from "@/utils/dateFormat";
-import { Bell, Calendar, CreditCard, Settings } from "lucide-react";
+import { toDateTimeLocalStringDefault } from "@/utils/dateFormat";
+import { useUserTimezone } from "@/hooks/useTimezone";
+import { ArrowLeft, Bell, Edit, FileText, Settings } from "lucide-react";
 
-const formatDateTimeForInput = (dateString) => {
-  if (!dateString) return "";
-  try {
-    const date = new Date(dateString);
-    // Use local timezone instead of UTC to prevent date shifting
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, "0");
-    const day = String(date.getDate()).padStart(2, "0");
-    const hours = String(date.getHours()).padStart(2, "0");
-    const minutes = String(date.getMinutes()).padStart(2, "0");
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  } catch (error) {
-    return "";
-  }
-};
+const SectionTitle = ({ icon: Icon, title }) => (
+  <div className="mb-6 flex items-center gap-3">
+    <div className="bg-primary/10 rounded-lg p-2">
+      <Icon className="text-primary h-5 w-5" />
+    </div>
+    <h2 className="text-foreground text-xl font-semibold">{title}</h2>
+  </div>
+);
+
+const ReadOnlyField = ({ label, value }) => (
+  <div className="text-left">
+    <p className="text-foreground mb-1 text-sm font-medium">{label}</p>
+    <div className="border-border bg-muted text-muted-foreground w-full rounded-md border p-2 text-sm">
+      {value}
+    </div>
+  </div>
+);
+
+const ToggleCard = ({
+  title,
+  description,
+  checked,
+  onChange,
+  onLabel,
+  offLabel,
+}) => (
+  <div className="bg-card rounded-lg border p-4">
+    <div className="flex items-center justify-between">
+      <div className="text-left">
+        <h3 className="text-foreground mb-1 text-sm font-medium">{title}</h3>
+        <p className="text-muted-foreground text-xs">{description}</p>
+      </div>
+      <label className="relative inline-flex cursor-pointer items-center">
+        <input
+          type="checkbox"
+          className="peer sr-only"
+          checked={!!checked}
+          onChange={(e) => onChange(e.target.checked)}
+        />
+        <div className="bg-muted peer-focus:ring-primary/20 peer peer-checked:bg-primary relative h-6 w-11 rounded-full peer-focus:ring-2 peer-focus:outline-none after:absolute after:top-[2px] after:left-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:after:translate-x-full peer-checked:after:border-white"></div>
+        <span className="text-foreground ml-3 text-sm font-medium">
+          {checked ? onLabel : offLabel}
+        </span>
+      </label>
+    </div>
+  </div>
+);
 
 // Validation schema for edit invoice
 const editInvoiceFormSchema = yup.object().shape({
@@ -182,7 +212,8 @@ const EditInvoice = () => {
 
   const sendNotification = watch("alerts.send_notification");
   const isPaid = watch("is_paid");
-  const isRefundable = watch("is_refundable");
+  const dueDate = watch("due_date");
+  const { formatUserDateOnly } = useUserTimezone();
 
   // Set up contact options from organization details
   useEffect(() => {
@@ -247,7 +278,9 @@ const EditInvoice = () => {
     const payload = {
       is_paid: formData.is_paid,
       is_refundable: formData.is_refundable,
-      due_date: formatDateTimeForInput(formData.due_date),
+      // Send UTC like the create form; without a timezone the server would
+      // read this local time as UTC and shift the due date on every save
+      due_date: new Date(formData.due_date).toISOString(),
       alerts: {
         send_notification: formData.alerts.send_notification,
         notification_period: formData.alerts.send_notification
@@ -310,156 +343,154 @@ const EditInvoice = () => {
   const invoice = invoiceData.data.invoice;
 
   return (
-    <div className="p-6  mx-auto">
-      <Breadcrumbs
-        items={[
-          { name: "CRM" },
-          { name: "Invoices", link: "/crm/invoice" },
-          {
-            name: "View Invoice",
-            link: `/crm/invoice/view?invoice_id=${invoice?.invoice_id}`,
-          },
-          { name: `Edit Invoice` },
-        ]}
-      />
+    <div className="bg-background min-h-screen">
+      <div className="mx-auto w-full space-y-8 px-4 py-6 sm:px-6 lg:px-8">
+        <div className="flex items-center gap-3">
+          <BackButton />
+          <Breadcrumbs
+            items={[
+              { name: "CRM" },
+              { name: "Invoices", link: "/crm/invoice" },
+              {
+                name: "View Invoice",
+                link: `/crm/invoice/view?invoice_id=${invoice.invoice_id}`,
+              },
+              { name: "Edit Invoice" },
+            ]}
+          />
+        </div>
 
-      <div className="mt-6">
-        <FormHeader
-          title={`Edit Invoice ${invoice.invoice_id}`}
-          subtitle="Update payment status, due date, and notification settings"
-        />
+        <div className="bg-card border-border overflow-hidden rounded-xl border">
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            className="divide-border divide-y"
+          >
+            {/* Header */}
+            <div className="from-accent/30 bg-gradient-to-r to-transparent p-6">
+              <div className="flex items-center gap-3">
+                <div className="bg-primary/10 rounded-lg p-2">
+                  <Edit className="text-primary h-5 w-5" />
+                </div>
+                <div className="text-left">
+                  <h1 className="text-foreground text-xl font-semibold">
+                    Edit Invoice {invoice.invoice_id}
+                  </h1>
+                  <p className="text-muted-foreground text-sm">
+                    Update the due date, notifications and payment status. To
+                    change items or amounts, revise the invoice instead.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Invoice Information */}
+            <div className="p-6">
+              <SectionTitle icon={FileText} title="Invoice Information" />
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                <ReadOnlyField label="Invoice ID" value={invoice.invoice_id} />
+                <ReadOnlyField
+                  label="Invoice Date"
+                  value={formatUserDateOnly(invoice.invoice_date)}
+                />
+                <DateTimePicker
+                  label="Due Date & Time"
+                  value={dueDate}
+                  onChange={(date) =>
+                    setValue(
+                      "due_date",
+                      date ? toDateTimeLocalStringDefault(date) : "",
+                      { shouldValidate: true },
+                    )
+                  }
+                  includeTime={true}
+                  placeholder="Select due date and time..."
+                  isRequired={true}
+                  error={errors?.due_date?.message}
+                />
+              </div>
+            </div>
+
+            {/* Notification Settings */}
+            <div className="p-6">
+              <SectionTitle icon={Bell} title="Notification Settings" />
+              <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+                <ToggleCard
+                  title="Enable Notifications"
+                  description="Send notification emails for this invoice"
+                  checked={sendNotification}
+                  onChange={(checked) =>
+                    setValue("alerts.send_notification", checked)
+                  }
+                  onLabel="Enabled"
+                  offLabel="Disabled"
+                />
+
+                {sendNotification && (
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Input
+                      label="Notification Period (Days)"
+                      name="alerts.notification_period"
+                      type="number"
+                      register={register}
+                      errors={errors}
+                      min="1"
+                      max="365"
+                      placeholder="7"
+                      isRequired
+                    />
+                    <ReactSelect
+                      control={control}
+                      name="alerts.notify_users"
+                      label="Notify Users"
+                      options={contactOptions}
+                      errors={errors}
+                      placeholder="Select users to notify..."
+                      isMulti={true}
+                      required={sendNotification}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Invoice Settings */}
+            <div className="p-6">
+              <SectionTitle icon={Settings} title="Invoice Settings" />
+              <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+                <ToggleCard
+                  title="Payment Status"
+                  description="Mark if this invoice has been paid"
+                  checked={isPaid}
+                  onChange={(checked) => setValue("is_paid", checked)}
+                  onLabel="Paid"
+                  offLabel="Unpaid"
+                />
+              </div>
+            </div>
+
+            {/* Form Actions */}
+            <div className="from-muted/30 bg-gradient-to-r to-transparent p-6">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => navigate("/crm/invoice")}
+                  icon={ArrowLeft}
+                >
+                  Back to Invoices
+                </Button>
+                <Button
+                  type="submit"
+                  loading={isPending}
+                  className="from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 bg-gradient-to-r text-white shadow-lg"
+                >
+                  {isPending ? "Updating Invoice..." : "Update Invoice"}
+                </Button>
+              </div>
+            </div>
+          </form>
+        </div>
       </div>
-
-      <form
-        onSubmit={handleSubmit(onSubmit)}
-        className="mt-8 not-last:divide-y "
-      >
-        <div className="p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <Bell className="w-5 h-5 text-primary" />
-            </div>
-            <h2 className="text-xl font-semibold text-foreground">
-              Notification Settings
-            </h2>
-          </div>
-
-          <div className="space-y-6">
-            <div className="bg-card rounded-lg border p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-medium text-foreground mb-1 text-left">
-                    Enable Notifications
-                  </h3>
-                  <p className="text-xs text-muted-foreground text-left">
-                    Send notification emails for this invoice
-                  </p>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="sr-only peer"
-                    checked={sendNotification}
-                    onChange={(e) =>
-                      setValue("alerts.send_notification", e.target.checked)
-                    }
-                  />
-                  <div className="relative w-11 h-6 bg-muted peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-primary/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                  <span className="ml-3 text-sm font-medium text-foreground">
-                    {sendNotification ? "Enabled" : "Disabled"}
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            {sendNotification && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <Input
-                  label="Notification Period (Days)"
-                  name="alerts.notification_period"
-                  type="number"
-                  register={register}
-                  errors={errors}
-                  min="1"
-                  max="365"
-                  placeholder="7"
-                />
-
-                <ReactSelect
-                  control={control}
-                  name="alerts.notify_users"
-                  label="Notify Users"
-                  options={contactOptions}
-                  errors={errors}
-                  placeholder="Select users to notify..."
-                  isMulti={true}
-                  required={sendNotification}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="p-6">
-          <div className="flex items-center gap-3 mb-6">
-            <div className="p-2 bg-primary/10 rounded-lg">
-              <Settings className="w-5 h-5 text-primary" />
-            </div>
-            <h2 className="text-xl font-semibold text-foreground">
-              Invoice Settings
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="bg-card rounded-lg border p-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-medium text-foreground mb-1 text-left">
-                    Payment Status
-                  </h3>
-                  <p className="text-xs text-muted-foreground text-left">
-                    Mark if this invoice has been paid
-                  </p>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    className="sr-only peer"
-                    checked={isPaid}
-                    onChange={(e) => setValue("is_paid", e.target.checked)}
-                  />
-                  <div className="relative w-11 h-6 bg-muted peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-primary/20 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary"></div>
-                  <span className="ml-3 text-sm font-medium text-foreground">
-                    {isPaid ? "Paid" : "Unpaid"}
-                  </span>
-                </label>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <Input
-                label="Due Date & Time"
-                name="due_date"
-                type="datetime-local"
-                register={register}
-                errors={errors}
-                isRequired={true}
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="p-6 ">
-          <div className="flex gap-3 justify-end">
-            <BackButton handleClick={() => navigate("/crm/invoice")} />
-            <SubmitButton
-              label="Update Invoice"
-              isPending={isPending}
-              disabled={isPending}
-            />
-          </div>
-        </div>
-      </form>
     </div>
   );
 };

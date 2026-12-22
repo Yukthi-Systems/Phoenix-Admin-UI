@@ -295,7 +295,7 @@ export const uploadInvoice = async (organization_id, revision_id, formData) => {
       timeout: 10000,
     });
 
-    if (res.status !== 201)
+    if (![200, 201].includes(res.status))
       throw new Error(res?.data?.message || "Failed to upload invoice.");
 
     await addLogs({

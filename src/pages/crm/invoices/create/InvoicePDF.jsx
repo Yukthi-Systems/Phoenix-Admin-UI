@@ -390,7 +390,9 @@ function InvoicePDFDocument({
         </View>
 
         {/* Title */}
-        <Text style={styles.title}>TAX INVOICE</Text>
+        <Text style={styles.title}>
+          {isTemplateV2 ? "PROFORMA INVOICE" : "TAX INVOICE"}
+        </Text>
 
         {/* Info Section */}
         <View style={styles.infoContainer}>
@@ -414,7 +416,9 @@ function InvoicePDFDocument({
           <View style={styles.invoiceInfo}>
             <Text style={styles.sectionTitle}>Invoice Details:</Text>
             <View style={styles.detailRow}>
-              <Text style={styles.infoLabel}>Invoice No:</Text>
+              <Text style={styles.infoLabel}>
+                {isTemplateV2 ? "Reference No:" : "Invoice No:"}
+              </Text>
               <Text style={styles.infoValue}>{invoiceDetails.bill_number}</Text>
             </View>
             <View style={styles.detailRow}>
@@ -585,7 +589,7 @@ function InvoicePDFDocument({
                 // IGST Row
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>
-                    IGST @ {invoiceDetails.igst_rate || 18}%:
+                    IGST @ {invoiceDetails.igst_rate ?? 18}%:
                   </Text>
                   <Text style={styles.summaryValue}>
                     {RUPEE_SYMBOL} {formatCurrency(invoiceDetails.igst_amount)}
@@ -596,7 +600,7 @@ function InvoicePDFDocument({
                 <>
                   <View style={styles.summaryRow}>
                     <Text style={styles.summaryLabel}>
-                      SGST @ {invoiceDetails.sgst_rate || 9}%:
+                      SGST @ {invoiceDetails.sgst_rate ?? 9}%:
                     </Text>
                     <Text style={styles.summaryValue}>
                       {RUPEE_SYMBOL}{" "}
@@ -605,7 +609,7 @@ function InvoicePDFDocument({
                   </View>
                   <View style={styles.summaryRow}>
                     <Text style={styles.summaryLabel}>
-                      CGST @ {invoiceDetails.cgst_rate || 9}%:
+                      CGST @ {invoiceDetails.cgst_rate ?? 9}%:
                     </Text>
                     <Text style={styles.summaryValue}>
                       {RUPEE_SYMBOL}{" "}
@@ -652,7 +656,7 @@ function InvoicePDFDocument({
               // IGST Row
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>
-                  IGST @ {invoiceDetails.igst_rate || 18}%:
+                  IGST @ {invoiceDetails.igst_rate ?? 18}%:
                 </Text>
                 <Text style={styles.summaryValue}>
                   {RUPEE_SYMBOL} {formatCurrency(invoiceDetails.igst_amount)}
@@ -663,7 +667,7 @@ function InvoicePDFDocument({
               <>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>
-                    SGST @ {invoiceDetails.sgst_rate || 9}%:
+                    SGST @ {invoiceDetails.sgst_rate ?? 9}%:
                   </Text>
                   <Text style={styles.summaryValue}>
                     {RUPEE_SYMBOL} {formatCurrency(invoiceDetails.sgst_amount)}
@@ -671,7 +675,7 @@ function InvoicePDFDocument({
                 </View>
                 <View style={styles.summaryRow}>
                   <Text style={styles.summaryLabel}>
-                    CGST @ {invoiceDetails.cgst_rate || 9}%:
+                    CGST @ {invoiceDetails.cgst_rate ?? 9}%:
                   </Text>
                   <Text style={styles.summaryValue}>
                     {RUPEE_SYMBOL} {formatCurrency(invoiceDetails.cgst_amount)}

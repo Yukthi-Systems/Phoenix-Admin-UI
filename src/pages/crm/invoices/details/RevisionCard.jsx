@@ -22,6 +22,7 @@ import {
   FileText,
   DollarSign,
   Download,
+  Eye,
   Package,
   Receipt,
   ChevronDown,
@@ -29,7 +30,13 @@ import {
 import { useUserTimezone } from "@/hooks/useTimezone";
 
 // Compact Revision Card Component
-const RevisionCard = ({ revision, isLatest, onDownload, isDownloading }) => {
+const RevisionCard = ({
+  revision,
+  isLatest,
+  onPreview,
+  onDownload,
+  isBusy,
+}) => {
   const { formatUserDateOnly } = useUserTimezone();
   const formatCurrency = (amount) => `₹${amount?.toLocaleString() || 0}`;
 
@@ -65,15 +72,20 @@ const RevisionCard = ({ revision, isLatest, onDownload, isDownloading }) => {
           </div>
         </div>
 
-        <IconButton
-          icon={Download}
-          variant="outline"
-          size="sm"
-          handleClick={() => onDownload(revision.revision_id)}
-          loading={isDownloading}
-          className="text-primary hover:text-primary hover:bg-primary/10 h-7 w-7"
-          title="Download PDF"
-        />
+        <div className="flex items-center gap-1">
+          <IconButton
+            icon={Eye}
+            handleClick={onPreview}
+            disabled={isBusy}
+            tooltip="Preview PDF"
+          />
+          <IconButton
+            icon={Download}
+            handleClick={onDownload}
+            disabled={isBusy}
+            tooltip="Download PDF"
+          />
+        </div>
       </div>
 
       {/* Compact Financial Summary */}
@@ -192,7 +204,9 @@ const RevisionCard = ({ revision, isLatest, onDownload, isDownloading }) => {
                   >
                     {item.description}
                   </p>
-                  <p className="text-muted-foreground">Rate: {item.rate}</p>
+                  <p className="text-muted-foreground">
+                    Rate: {item.rate ? `₹${item.rate}` : "-"}
+                  </p>
                 </div>
                 <div className="text-right ml-2">
                   <p className="font-semibold text-foreground">

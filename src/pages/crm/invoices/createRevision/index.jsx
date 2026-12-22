@@ -42,10 +42,13 @@ import {
   useCreateInvoiceRevision,
   useUploadInvoice,
 } from "@/hooks/useInvoice";
+import { INVOICE_TEMPLATE_LABELS } from "@/utils/invoiceUtils";
+import { useInvoiceTotals } from "@/hooks/useInvoiceTotals";
 import InvoicePreviewModal from "../create/InvoicePreviewModal";
 import InvoicePDFDocument from "../create/InvoicePDF";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 import { COMPANY_DATA, BANK_DETAILS } from "../create/invoiceData";
+import { toFixedNumber } from "@/utils/numberFormat";
 import { toDateTimeLocalStringDefault } from "@/utils/dateFormat";
 import { useLocation, useNavigate } from "react-router-dom";
 import DataFechError from "@/components/common/DataFechError";
@@ -69,7 +72,7 @@ const revisionSchema = yup.object({
     is: "standard-v2",
     then: (schema) =>
       schema
-        .required("Domain is required for Template V2")
+        .required("Domain is required for a proforma invoice")
         .min(3, "Domain must be at least 3 characters")
         .max(100, "Domain must not exceed 100 characters"),
     otherwise: (schema) => schema.notRequired(),
@@ -79,7 +82,7 @@ const revisionSchema = yup.object({
     is: "standard-v2",
     then: (schema) =>
       schema
-        .required("Period is required for Template V2")
+        .required("Period is required for a proforma invoice")
         .min(2, "Period must be at least 2 characters")
         .max(50, "Period must not exceed 50 characters"),
     otherwise: (schema) => schema.notRequired(),
@@ -113,7 +116,6 @@ const revisionSchema = yup.object({
     .min(0, "IGST rate cannot be negative")
     .max(100, "IGST rate cannot exceed 100%")
     .default(18),
-  manual_total_amount: yup.string().optional().nullable(),
 });
 
 function CreateRevision() {
@@ -126,7 +128,6 @@ function CreateRevision() {
   const [showPreview, setShowPreview] = useState(false);
   const [taxType, setTaxType] = useState("sgst_cgst");
   const [templateType, setTemplateType] = useState("standard-v1");
-  const [roundOffEnabled, setRoundOffEnabled] = useState(false);
   const [isDataLoaded, setIsDataLoaded] = useState(false);
   const [originalInvoice, setOriginalInvoice] = useState(null);
   const [clientData, setClientData] = useState(null);
@@ -135,7 +136,6 @@ function CreateRevision() {
 
   const searchParams = new URLSearchParams(location.search);
   const invoiceId = searchParams.get("invoice_id");
-  const [isInitialLoadComplete, setIsInitialLoadComplete] = useState(false);
 
   const {
     data: invoiceData,
@@ -160,7 +160,6 @@ function CreateRevision() {
     sgst_rate: 9,
     cgst_rate: 9,
     igst_rate: 18,
-    manual_total_amount: null,
   });
 
   const {
@@ -187,7 +186,6 @@ function CreateRevision() {
   const sgstRate = parseFloat(watch("sgst_rate")) || 0;
   const cgstRate = parseFloat(watch("cgst_rate")) || 0;
   const igstRate = parseFloat(watch("igst_rate")) || 0;
-  const manualTotalAmount = watch("manual_total_amount");
   const watchedTemplateType = watch("template_type");
 
   useEffect(() => {
@@ -196,24 +194,27 @@ function CreateRevision() {
     }
   }, [watchedTemplateType]);
 
-  // FIXED: Clear overrides when items change
-  useEffect(() => {
-    if (!isInitialLoadComplete) {
-      return;
-    }
-    // Create a dependency array of all item values to detect any changes
-    const itemDependencies =
-      watchedItems
-        ?.map((item) => `${item.description}-${item.rate}-${item.amount}`)
-        .join("|") || "";
-
-    if (itemDependencies && (manualTotalAmount || roundOffEnabled)) {
-      setValue("manual_total_amount", "");
-      if (roundOffEnabled) {
-        setRoundOffEnabled(false);
-      }
-    }
-  }, [watchedItems, setValue, taxType, sgstRate, cgstRate, igstRate]);
+  const {
+    subtotal,
+    sgstAmount,
+    cgstAmount,
+    igstAmount,
+    taxAmount,
+    totalAmount,
+    calculatedTotal,
+    manualTotalAmount,
+    roundOffEnabled,
+    roundOffAmount,
+    handleRoundOffToggle,
+    handleManualTotalChange,
+    loadSavedTotals,
+  } = useInvoiceTotals({
+    items: watchedItems,
+    taxType,
+    sgstRate,
+    cgstRate,
+    igstRate,
+  });
 
   useEffect(() => {
     if (invoiceData?.data && !isDataLoaded) {
@@ -225,12 +226,6 @@ function CreateRevision() {
         setOriginalInvoice(invoice);
         const clientDetails = latestRevision.revision_details?.client_details;
         const companyDetails = latestRevision.revision_details?.company_details;
-
-        const dbRoundOffEnabled =
-          latestRevision?.invoice_details?.roundOffEnabled || false;
-        const dbManualTotal = latestRevision?.revision_details?.amount || null;
-
-        setRoundOffEnabled(dbRoundOffEnabled);
 
         setClientData(clientDetails);
         setCompanyData(companyDetails || COMPANY_DATA);
@@ -264,91 +259,25 @@ function CreateRevision() {
                     amount: 0,
                   },
                 ],
-          sgst_rate: taxDetails?.sgst_rate || 9,
-          cgst_rate: taxDetails?.cgst_rate || 9,
-          igst_rate: taxDetails?.igst_rate || 18,
-          manual_total_amount: dbManualTotal,
+          sgst_rate: taxDetails?.sgst_rate ?? 9,
+          cgst_rate: taxDetails?.cgst_rate ?? 9,
+          igst_rate: taxDetails?.igst_rate ?? 18,
         };
 
         reset(formData);
+        loadSavedTotals({
+          roundOff: latestRevision.invoice_details?.roundOffEnabled,
+          savedTotal: latestRevision.revision_details?.amount,
+          items: formData.items,
+          taxType: revisionTaxType,
+          sgstRate: parseFloat(formData.sgst_rate) || 0,
+          cgstRate: parseFloat(formData.cgst_rate) || 0,
+          igstRate: parseFloat(formData.igst_rate) || 0,
+        });
         setIsDataLoaded(true);
-        setTimeout(() => {
-          setIsInitialLoadComplete(true);
-        }, 100);
       }
     }
   }, [invoiceData, reset, isDataLoaded]);
-
-  // Calculate totals based on tax type
-  const calculateTotals = () => {
-    const subtotal =
-      watchedItems?.reduce((sum, item) => {
-        return sum + (parseFloat(item.amount) || 0);
-      }, 0) || 0;
-
-    let taxAmount = 0;
-    let sgstAmount = 0;
-    let cgstAmount = 0;
-    let igstAmount = 0;
-
-    if (taxType === "igst") {
-      igstAmount = (subtotal * (igstRate || 0)) / 100;
-      taxAmount = igstAmount;
-    } else {
-      sgstAmount = (subtotal * (sgstRate || 0)) / 100;
-      cgstAmount = (subtotal * (cgstRate || 0)) / 100;
-      taxAmount = sgstAmount + cgstAmount;
-    }
-
-    const calculatedTotal = subtotal + taxAmount;
-    const totalAmount = manualTotalAmount
-      ? parseFloat(manualTotalAmount)
-      : calculatedTotal;
-
-    return {
-      subtotal,
-      sgstAmount,
-      cgstAmount,
-      igstAmount,
-      taxAmount,
-      totalAmount,
-      calculatedTotal,
-    };
-  };
-
-  const {
-    subtotal,
-    sgstAmount,
-    cgstAmount,
-    igstAmount,
-    taxAmount,
-    totalAmount,
-    calculatedTotal,
-  } = calculateTotals();
-
-  // Handle round-off toggle
-  const handleRoundOffToggle = (enabled) => {
-    setRoundOffEnabled(enabled);
-    if (enabled) {
-      const roundedAmount = Math.round(calculatedTotal);
-      setValue("manual_total_amount", roundedAmount);
-    } else {
-      setValue("manual_total_amount", "");
-    }
-  };
-
-  // FIXED: Manual total change handler
-  const handleManualTotalChange = (e) => {
-    const value = e.target.value;
-
-    // Update form value
-    setValue("manual_total_amount", value);
-
-    // Disable round-off if there's a manual value
-    if (value && roundOffEnabled) {
-      setRoundOffEnabled(false);
-    }
-  };
 
   const handleTemplateTypeChange = (newTemplateType) => {
     setTemplateType(newTemplateType);
@@ -363,7 +292,7 @@ function CreateRevision() {
     return {
       ...originalInvoice,
       bill_number: originalInvoice?.invoice_id,
-      date: new Date().toLocaleDateString("en-IN"),
+      date: originalInvoice?.invoice_date,
       po_date: new Date().toLocaleDateString("en-IN"),
       state_code: "29",
       gstin_code: companyData?.gst_number || COMPANY_DATA.gst_number,
@@ -383,12 +312,12 @@ function CreateRevision() {
       tax_type: taxType,
       sgst_amount: sgstAmount,
       cgst_amount: cgstAmount,
-      sgst_rate: taxType === "sgst_cgst" ? sgstRate || 9 : 0,
-      cgst_rate: taxType === "sgst_cgst" ? cgstRate || 9 : 0,
+      sgst_rate: taxType === "sgst_cgst" ? sgstRate : 0,
+      cgst_rate: taxType === "sgst_cgst" ? cgstRate : 0,
       igst_amount: igstAmount,
-      igst_rate: taxType === "igst" ? igstRate || 18 : 0,
+      igst_rate: taxType === "igst" ? igstRate : 0,
       ...(roundOffEnabled && {
-        roundOffAmount: Math.abs(calculatedTotal - Math.round(calculatedTotal)),
+        roundOffAmount,
         roundOffEnabled: true,
       }),
     };
@@ -428,31 +357,17 @@ function CreateRevision() {
     }
   };
 
-  // FIXED: Add item with override reset
   const addItem = () => {
     append({
       description: "",
       rate: "",
       amount: 0,
     });
-
-    // Reset overrides when adding new item
-    setValue("manual_total_amount", "");
-    if (roundOffEnabled) {
-      setRoundOffEnabled(false);
-    }
   };
 
-  // FIXED: Remove item with override reset
   const removeItem = (index) => {
     if (fields.length > 1) {
       remove(index);
-
-      // Reset overrides when removing item
-      setValue("manual_total_amount", "");
-      if (roundOffEnabled) {
-        setRoundOffEnabled(false);
-      }
     }
   };
 
@@ -469,7 +384,7 @@ function CreateRevision() {
 
       const payload = {
         basic_details: {
-          amount: totalAmount,
+          amount: toFixedNumber(totalAmount),
           currency: "INR",
           description: data.description,
           is_refundable: clientData?.is_refundable || false,
@@ -490,13 +405,13 @@ function CreateRevision() {
             tax_type: taxType,
             tax_amount: taxAmount,
             tax_rate: taxType === "igst" ? igstRate : sgstRate + cgstRate,
-            sgst_rate: taxType === "sgst_cgst" ? parseFloat(sgstRate) || 9 : 0,
-            cgst_rate: taxType === "sgst_cgst" ? parseFloat(cgstRate) || 9 : 0,
-            igst_rate: taxType === "igst" ? parseFloat(igstRate) || 18 : 0,
+            sgst_rate: taxType === "sgst_cgst" ? sgstRate : 0,
+            cgst_rate: taxType === "sgst_cgst" ? cgstRate : 0,
+            igst_rate: taxType === "igst" ? igstRate : 0,
             sgst_amount: sgstAmount,
             cgst_amount: cgstAmount,
             igst_amount: igstAmount,
-            total_amount: totalAmount,
+            total_amount: toFixedNumber(totalAmount),
           },
           roundOffEnabled: roundOffEnabled,
           template_type: data.template_type || "standard-v1",
@@ -641,7 +556,7 @@ function CreateRevision() {
                     Invoice Template
                   </h2>
                   <p className="text-muted-foreground text-sm">
-                    Choose the template version for your revision
+                    Choose the invoice type for this revision
                   </p>
                 </div>
               </div>
@@ -652,10 +567,10 @@ function CreateRevision() {
                   <div className="flex items-center justify-between">
                     <div>
                       <h3 className="text-foreground mb-1 text-left text-sm font-medium">
-                        Template Version
+                        Invoice Type
                       </h3>
                       <p className="text-muted-foreground text-xs">
-                        Select between standard templates
+                        Choose a tax invoice or a proforma invoice
                       </p>
                     </div>
 
@@ -674,7 +589,7 @@ function CreateRevision() {
                         ) : (
                           <ToggleLeft className="h-4 w-4" />
                         )}
-                        Standard V1
+                        {INVOICE_TEMPLATE_LABELS["standard-v1"]}
                       </button>
 
                       <button
@@ -691,7 +606,7 @@ function CreateRevision() {
                         ) : (
                           <ToggleLeft className="h-4 w-4" />
                         )}
-                        Standard V2
+                        {INVOICE_TEMPLATE_LABELS["standard-v2"]}
                       </button>
                     </div>
                   </div>
@@ -767,7 +682,7 @@ function CreateRevision() {
                 {/* Items Header */}
                 <div className="bg-muted/50 text-muted-foreground hidden gap-3 rounded-lg px-4 py-2 text-sm font-medium sm:grid sm:grid-cols-12">
                   <div className="col-span-6">Description</div>
-                  <div className="col-span-2 text-center">Rate</div>
+                  <div className="col-span-2 text-center">Rate (₹)</div>
                   <div className="col-span-3 text-center">Amount (₹)</div>
                   <div className="col-span-1 text-center">Action</div>
                 </div>
@@ -945,9 +860,8 @@ function CreateRevision() {
                   <ControlledInput
                     label="Override Total Amount (₹)"
                     type="number"
-                    value={manualTotalAmount || ""}
+                    value={manualTotalAmount}
                     onChange={handleManualTotalChange}
-                    error={errors.manual_total_amount?.message}
                     min="0"
                     step="0.01"
                     placeholder={`Auto: ₹${calculatedTotal?.toFixed(2)}`}
@@ -1045,7 +959,7 @@ function CreateRevision() {
                           </div>
                           <span className="text-foreground text-sm font-medium">
                             {roundOffEnabled
-                              ? `₹${Math.abs(calculatedTotal - Math.round(calculatedTotal)).toFixed(2)}`
+                              ? `₹${roundOffAmount.toFixed(2)}`
                               : "₹0.00"}
                           </span>
                         </div>
@@ -1062,7 +976,7 @@ function CreateRevision() {
                               ₹{totalAmount?.toFixed(2)}
                             </span>
                           </div>
-                          {manualTotalAmount && (
+                          {(manualTotalAmount || roundOffEnabled) && (
                             <div className="text-muted-foreground mt-1 text-xs">
                               {roundOffEnabled
                                 ? "Rounded off applied"
@@ -1123,9 +1037,7 @@ function CreateRevision() {
               igstAmount,
               template_type: templateType,
               ...(roundOffEnabled && {
-                roundOffAmount: Math.abs(
-                  calculatedTotal - Math.round(calculatedTotal),
-                ),
+                roundOffAmount,
                 roundOffEnabled: true,
               }),
             }}

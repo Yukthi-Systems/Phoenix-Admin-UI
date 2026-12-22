@@ -17,6 +17,7 @@
 
 import { PER_PAGE } from "@/constants/constants";
 import { useGetAllInvoices, useGetGlobalInvoices } from "@/hooks/useInvoice";
+import { useInvoiceFile } from "@/hooks/useInvoiceFile";
 import { userInfoAtom } from "@/store/userInfo";
 import { userProfileAtom } from "@/store/userProfile";
 import { useAtomValue } from "jotai";
@@ -39,6 +40,8 @@ import {
   Plus,
   RefreshCw,
   Copy,
+  Download,
+  Eye,
   Edit,
   Globe,
   Building2,
@@ -48,6 +51,7 @@ import TableActionsDropdown from "@/components/common/TableActionDropdown";
 import SearchBar from "@/components/shared/SearchBar";
 import StatusBadge from "@/components/common/StatusBadge";
 import { useUrlParam } from "@/hooks/useUrlParam";
+import InvoiceFilePreview from "../InvoiceFilePreview";
 import TabToggle from "@/components/common/TabToggle";
 import { useTablePagination } from "@/hooks/useTablePagination";
 
@@ -55,6 +59,8 @@ const ListInvoice = () => {
   const userInfo = useAtomValue(userInfoAtom);
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
+  const { preview, pending, closePreview, previewInvoice, downloadInvoice } =
+    useInvoiceFile();
 
   const { pagination, onPaginationChange: setPagination } =
     useTablePagination();
@@ -226,7 +232,30 @@ const ListInvoice = () => {
         id: "actions",
         header: "",
         cell: ({ row }) => {
-          const actions = [];
+          // Global view rows carry their own organization
+          const fileTarget = {
+            organization_id:
+              row.original.organization_id || userInfo.organization_id,
+            invoice_id: row.original.invoice_id,
+          };
+          const actions = [
+            {
+              label: "Preview Latest",
+              icon: Eye,
+              variant: "default",
+              disabled: !!pending,
+              onClick: () => previewInvoice(fileTarget),
+              tooltip: "Preview the latest revision",
+            },
+            {
+              label: "Download Latest",
+              icon: Download,
+              variant: "default",
+              disabled: !!pending,
+              onClick: () => downloadInvoice(fileTarget),
+              tooltip: "Download the latest revision as PDF",
+            },
+          ];
 
           if (permissions.includes("crm:invoice:edit")) {
             actions.push({
@@ -271,7 +300,7 @@ const ListInvoice = () => {
         },
       },
     ],
-    [navigate, isGlobal, permissions],
+    [navigate, isGlobal, permissions, pending, userInfo.organization_id],
   );
 
   const table = useReactTable({
@@ -379,6 +408,8 @@ const ListInvoice = () => {
           )}
         </div>
       </div>
+
+      <InvoiceFilePreview preview={preview} onClose={closePreview} />
     </div>
   );
 };

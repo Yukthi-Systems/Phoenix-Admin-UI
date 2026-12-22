@@ -25,7 +25,6 @@ export const crmServices = {
     updated_by: "",
     updated_at: "",
     node_required: false,
-    domain_required: false,
   },
   name: "",
 };
