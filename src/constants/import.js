@@ -2924,6 +2924,20 @@ export const IMPORT_FIELD_MAPPINGS = {
       },
     },
     {
+      // Required by the API on create and edit. Blank cell -> keep the copy
+      // (same safe default as the Add Forwarding Policy form).
+      key: "keep_original_copy",
+      header: "Keep Original Copy",
+      csvHeader: "Keep Original Copy",
+      type: "boolean",
+      required: false,
+      width: 18,
+      defaultValue: true,
+      // Parsed by importUtils' boolean handling: Yes/No, True/False, 1/0.
+      sampleValue: "Yes",
+      sampleValue2: "No",
+    },
+    {
       key: "forward_to_emails",
       header: "Forward to emails",
       csvHeader: "Forward to emails",

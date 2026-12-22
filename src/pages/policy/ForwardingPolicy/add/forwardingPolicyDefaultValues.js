@@ -20,6 +20,9 @@ export const forwardingPolicyDefaultValues = {
   forward_to_emails: [],
   from_emails: [],
   is_active: true,
+  // Keep the forwarded mail in the original mailbox too (required by the API).
+  // Default on, so a mailbox never silently loses mail.
+  keep_original_copy: true,
   policy_description: "",
   policy_name: "",
   subject_contains: [],

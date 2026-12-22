@@ -19,6 +19,7 @@ import { ListEditorEmail } from "@/pages/mailbox/add/ListEditors";
 import { MailboxMultiSelectField } from "@/components/common/MailboxMultiSelectField";
 import InfoBox from "@/components/common/InfoBox";
 import { InfoTooltip } from "@/components/common/InfoTooltip";
+import { Switch } from "@/components/common/Switch";
 import React from "react";
 
 // Field label with an "(optional)" marker and a help tooltip
@@ -37,6 +38,7 @@ function FieldLabel({ text, optional = false, help }) {
 }
 
 function MailInfoStep({
+  control,
   watch,
   domain_name,
   forwardToEmails,
@@ -96,6 +98,27 @@ function MailInfoStep({
         type="text"
         emptyHint="No subject filter - mail with any subject will be forwarded"
       />
+
+      <div className="rounded-lg border border-border bg-card p-4">
+        <Switch
+          control={control}
+          name="keep_original_copy"
+          trueLabel={
+            <FieldLabel
+              text="Keep a copy in the original mailbox"
+              help="On: matching mail is forwarded AND stays in the mailbox it was sent to. Off: matching mail is only forwarded - it is not kept in the original mailbox."
+            />
+          }
+          trueSublabel="Matching mail is forwarded and also stays in the original mailbox."
+          falseLabel={
+            <FieldLabel
+              text="Don't keep a copy in the original mailbox"
+              help="On: matching mail is forwarded AND stays in the mailbox it was sent to. Off: matching mail is only forwarded - it is not kept in the original mailbox."
+            />
+          }
+          falseSublabel="Matching mail is only forwarded - the original mailbox will not keep it."
+        />
+      </div>
     </div>
   );
 }

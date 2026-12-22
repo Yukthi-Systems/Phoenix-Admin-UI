@@ -110,6 +110,9 @@ function EditForwardingPolicy() {
     if (data) {
       reset({
         is_active: data?.is_active || false,
+        // Policies created before this field existed come back without it -
+        // fall back to the safe default (keep the copy).
+        keep_original_copy: data?.keep_original_copy ?? true,
         policy_name: data?.policy_name || "",
         domain_name: data?.domain_name || "",
         policy_description: data?.policy_description || "",

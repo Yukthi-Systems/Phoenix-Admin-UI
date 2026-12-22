@@ -1019,6 +1019,13 @@ export const FIELD_MAPPINGS = {
       transform: (value) => (value ? "Active" : "Inactive"),
     },
     {
+      key: "keep_original_copy",
+      header: "Keep Original Copy",
+      type: "status",
+      width: 18,
+      transform: (value) => (value ? "Yes" : "No"),
+    },
+    {
       key: "forward_to_emails",
       header: "Forward To Emails",
       type: "string",

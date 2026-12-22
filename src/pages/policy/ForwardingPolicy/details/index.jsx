@@ -280,6 +280,21 @@ function ViewForwardingPolicy() {
                     label="Domain"
                     value={data?.domain_name || "Not specified"}
                   />
+                  <InfoItem
+                    label={
+                      <span className="inline-flex items-center gap-1.5">
+                        Keep Original Copy
+                        <InfoTooltip text="Yes: matching mail is forwarded AND stays in the mailbox it was sent to. No: matching mail is only forwarded - it is not kept in the original mailbox." />
+                      </span>
+                    }
+                    value={
+                      data?.keep_original_copy === false
+                        ? "No - only forwarded"
+                        : data?.keep_original_copy === true
+                          ? "Yes - also kept in original mailbox"
+                          : "Not set"
+                    }
+                  />
                 </InfoCard>
 
                 <InfoCard icon={Calendar} title="Timeline Information">

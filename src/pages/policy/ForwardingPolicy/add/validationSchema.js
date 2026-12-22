@@ -28,4 +28,5 @@ export const forwardingPolicyValidationSchema = yup.object().shape({
       "Policy name can only contain letters, numbers, spaces, hyphens, and underscores",
     ),
   is_active: yup.boolean().required(),
+  keep_original_copy: yup.boolean().required(),
 });

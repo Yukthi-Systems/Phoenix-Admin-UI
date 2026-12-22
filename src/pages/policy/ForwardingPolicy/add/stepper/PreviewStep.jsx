@@ -144,6 +144,16 @@ const PreviewStep = ({
             />
           }
         />
+        <PreviewItem
+          label="Keep Original Copy"
+          value={
+            <StatusBadge
+              enabled={formData.keep_original_copy}
+              enabledText="Yes - also kept in original mailbox"
+              disabledText="No - only forwarded"
+            />
+          }
+        />
       </PreviewSection>
 
       {/* Forwarding rules */}
