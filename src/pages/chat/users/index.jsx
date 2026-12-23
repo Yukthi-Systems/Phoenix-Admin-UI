@@ -16,7 +16,6 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
 import { useAtomValue } from "jotai";
 import { userProfileAtom } from "@/store/userProfile";
 import {
@@ -36,9 +35,8 @@ import NoDataFound from "@/components/common/NoDataFound";
 import DeleteModelBox from "@/components/common/DeleteModelBox";
 import BulkDeleteModal from "@/components/common/BulkDeleteModal";
 import MultiDelete from "@/components/shared/MultiDelete";
-import EditModelBox from "@/components/common/EditModelBox";
-import { EmailIdentityInfiniteSelectionField } from "@/components/common/infiniteSelectors/EmailIdentityInfiniteSelectionField";
-import { SubmitButton } from "@/components/common/Buttons";
+import ServiceUserPicker from "@/components/common/ServiceUserPicker";
+import { getChatUsers } from "@/api/chat";
 import {
   useGetChatUsers,
   useCreateChatUser,
@@ -46,7 +44,6 @@ import {
   useDeleteChatUser,
 } from "@/hooks/useChat";
 import { useBulkSelection } from "@/hooks/useBulkSelection";
-import { runInBatches } from "@/utils/batchUtils";
 import { useToastify } from "@/hooks/useToastify";
 import { useTablePagination } from "@/hooks/useTablePagination";
 import ServiceSetupBanner, {
@@ -58,16 +55,6 @@ const ChatUsers = () => {
   const { pagination, onPaginationChange: setPagination } =
     useTablePagination();
   const [showAddModal, setShowAddModal] = useState(false);
-  const {
-    control: addUserControl,
-    watch: watchAddUser,
-    reset: resetAddUser,
-    setValue: setAddUserValue,
-  } = useForm({
-    defaultValues: { email_identity: [] },
-  });
-  const selectedIdentities = watchAddUser("email_identity") || [];
-  const [isCreating, setIsCreating] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [deleteValue, setDeleteValue] = useState("");
@@ -130,44 +117,6 @@ const ChatUsers = () => {
     }
   };
 
-  const handleAddUser = async (e) => {
-    e.preventDefault();
-    if (!domainName || selectedIdentities.length === 0) return;
-
-    setIsCreating(true);
-    const results = await runInBatches(selectedIdentities, (email) =>
-      createChatUser({ domain: domainName, email }),
-    );
-    setIsCreating(false);
-
-    const failed = results.filter((result) => !result.ok);
-    const succeeded = results.length - failed.length;
-    if (succeeded > 0) {
-      toast(
-        "success",
-        `Enabled Chat for ${succeeded} user${succeeded === 1 ? "" : "s"}`,
-      );
-    }
-    if (failed.length === 0) {
-      setShowAddModal(false);
-      resetAddUser({ email_identity: [] });
-      return;
-    }
-    // Leave only the failures selected so they can be retried as-is.
-    setAddUserValue(
-      "email_identity",
-      failed.map((result) => result.item),
-    );
-    toast(
-      "error",
-      `Failed for ${failed
-        .map(
-          (result) =>
-            `${result.item}: ${result.error?.response?.data?.message || result.error?.message || "Unknown error"}`,
-        )
-        .join("; ")}`,
-    );
-  };
 
   const handleDelete = (user) => {
     setDeleteValue(user.email);
@@ -471,42 +420,25 @@ const ChatUsers = () => {
         <NoDataFound content="Please select a domain first" />
       )}
 
-      {/* Add Chat User Modal */}
-      <EditModelBox
+      {/* Add users: checkbox list */}
+      <ServiceUserPicker
         isOpen={showAddModal}
-        handleCancel={() => {
-          setShowAddModal(false);
-          resetAddUser({ email_identity: [] });
+        onClose={() => setShowAddModal(false)}
+        domainName={domainName}
+        serviceName="Chat"
+        queryKey="chat_users"
+        fetchExistingPage={(page, size) => getChatUsers(domainName, size, page)}
+        enableUser={(email) =>
+          createChatUser({ domain: domainName, email })
+        }
+        onEnabled={(enabled) => {
+          toast(
+            "success",
+            `Enabled Chat for ${enabled} user${enabled === 1 ? "" : "s"}`,
+          );
+          queryClient.invalidateQueries({ queryKey: ["chat_users"] });
         }}
-        label="Add Chat User"
-        outsideClick={false}
-      >
-        <div className="w-[40vw] max-h-[65vh] text-left">
-          <form
-            onSubmit={handleAddUser}
-            className="mx-auto rounded-xl px-6 py-4 space-y-6"
-          >
-            <div className="space-y-4">
-              <EmailIdentityInfiniteSelectionField
-                control={addUserControl}
-                name="email_identity"
-                isMulti
-                label="Select Identities to Enable Chat"
-                domain_name={domainName}
-                placeholder="Search and select email identities..."
-              />
-            </div>
-
-            <div className="flex justify-center pt-4">
-              <SubmitButton
-                label="Enable Chat"
-                isPending={isCreating}
-                disabled={selectedIdentities.length === 0}
-              />
-            </div>
-          </form>
-        </div>
-      </EditModelBox>
+      />
 
       {/* Delete Modal */}
       <DeleteModelBox
