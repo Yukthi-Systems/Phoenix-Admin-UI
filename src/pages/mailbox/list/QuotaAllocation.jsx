@@ -20,6 +20,7 @@ import EditModelBox from "@/components/common/EditModelBox";
 import { Info, AlertCircle } from "lucide-react";
 import { Button } from "@/components/common/Buttons";
 import { Slider } from "@/components/common/Slider";
+import { MIN_MAILBOX_QUOTA_GB } from "@/utils/quota";
 
 const MailboxQuotaAllocationModal = ({
   showSpaceModal,
@@ -52,7 +53,10 @@ const MailboxQuotaAllocationModal = ({
   const currentUtilizedSpace = utilizedBytes / BYTES_PER_GB;
 
   // Min/Max calculations
-  const minValue = currentUtilizedSpace + buffer;
+  // Never below the product minimum, even for an (almost) empty mailbox.
+  const usageMinValue = currentUtilizedSpace + buffer;
+  const minValue = Math.max(usageMinValue, MIN_MAILBOX_QUOTA_GB);
+  const isProductMinimum = MIN_MAILBOX_QUOTA_GB >= usageMinValue;
 
   const maxAllocatableInDomain =
     domainAllocatedSpace - domainUtilizedSpace + currentMailboxAllocation;
@@ -64,8 +68,9 @@ const MailboxQuotaAllocationModal = ({
     const formattedMaxValue = Math.max(0, maxValue).toFixed(2);
 
     if (numValue < minValue) {
-      const minMessage =
-        buffer > 0
+      const minMessage = isProductMinimum
+        ? `Minimum allocation is ${MIN_MAILBOX_QUOTA_GB} GB`
+        : buffer > 0
           ? `Minimum is ${formattedMinValue} GB (utilized ${currentUtilizedSpace.toFixed(3)} GB + ${buffer} GB buffer)`
           : `Minimum is ${formattedMinValue} GB (currently in use)`;
       setValidationError(minMessage);
@@ -78,7 +83,14 @@ const MailboxQuotaAllocationModal = ({
     } else {
       setValidationError("");
     }
-  }, [spaceValue, minValue, maxValue, buffer, currentUtilizedSpace]);
+  }, [
+    spaceValue,
+    minValue,
+    maxValue,
+    buffer,
+    currentUtilizedSpace,
+    isProductMinimum,
+  ]);
 
   const handleSliderChange = (e) => {
     setSpaceValue(parseFloat(e.target.value).toFixed(2));

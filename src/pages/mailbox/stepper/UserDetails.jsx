@@ -57,10 +57,10 @@ function UserDetails({
           type="number"
           label="Allocate Space (GB)"
           name="allocate_quota"
-          placeholder="0.1"
-          min={0.1}
+          placeholder="0.2"
+          min={0.2}
           step={0.01}
-          info="Minimum: 0.1 GB (100 MB)"
+          info="Minimum: 0.2 GB (200 MB)"
           register={register}
           errors={errors}
           isRequired={true}

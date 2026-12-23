@@ -25,7 +25,7 @@ export const mailboxFormSchema = Yup.object().shape({
       originalValue === "" ? undefined : value,
     )
     .required("Allocate space is required")
-    .min(0.1, "Minimum allocation is 0.1 GB (100 MB)")
+    .min(0.2, "Minimum allocation is 0.2 GB (200 MB)")
     .test(
       "precision",
       "Maximum precision is 0.01 GB (10 MB)",

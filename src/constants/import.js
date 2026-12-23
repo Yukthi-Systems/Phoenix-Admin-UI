@@ -1029,13 +1029,13 @@ export const IMPORT_FIELD_MAPPINGS = {
       // just ignored rather than parsed/validated for nothing.
       createOnly: true,
       width: 18,
-      defaultValue: 0.1,
+      defaultValue: 0.2,
       sampleValue: 2,
       sampleValue2: 5,
       validate: (value) => {
         const num = Number(value);
-        if (isNaN(num) || num < 0.1) {
-          throw new Error("Minimum allocation is 0.1 GB (100 MB)");
+        if (isNaN(num) || num < 0.2) {
+          throw new Error("Minimum allocation is 0.2 GB (200 MB)");
         }
         const decimal = num.toString().split(".")[1];
         if (decimal && decimal.length > 2) {
@@ -1401,12 +1401,12 @@ export const IMPORT_FIELD_MAPPINGS = {
       type: "number",
       required: false,
       width: 18,
-      defaultValue: 0.1,
-      // Kept in sync with "Enable Mailbox" sample values below: 0.1 (the
+      defaultValue: 0.2,
+      // Kept in sync with "Enable Mailbox" sample values below: 0.2 (the
       // harmless default) when mailbox is off, a real value when it's on -
       // an empty string here would fall back to a misleading 100 via
       // getDefaultSampleValue's generic number default.
-      sampleValue: 0.1,
+      sampleValue: 0.2,
       sampleValue2: 2.5,
       // Bulk edit never sends quota (see handleBulkEditIdentity in
       // identity/list/index.jsx), so the column is create-only.
@@ -1414,12 +1414,12 @@ export const IMPORT_FIELD_MAPPINGS = {
       validate: (value, item) => {
         if (item && item.is_mailbox_enabled) {
           const num = Number(value);
-          if (isNaN(num) || num < 0.1) {
-            throw new Error("Mailbox quota must be at least 0.1 GB");
+          if (isNaN(num) || num < 0.2) {
+            throw new Error("Mailbox quota must be at least 0.2 GB");
           }
           return num;
         }
-        return 0.1;
+        return 0.2;
       },
     },
     {

@@ -284,7 +284,7 @@ const ListIdentities = () => {
       createMailboxMutation(
         {
           data: {
-            allocate_quota: allocate_quota || 0.1,
+            allocate_quota: allocate_quota || 0.2,
             distribution_policy_id: null,
             email_identity,
             enabled: true,

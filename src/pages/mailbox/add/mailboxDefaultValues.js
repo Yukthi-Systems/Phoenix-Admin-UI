@@ -18,7 +18,7 @@
 export const mailboxDefaultValues = {
   email_identity: "",
   enabled: true,
-  allocate_quota: 0.1,
+  allocate_quota: 0.2,
   general_policy_id: null,
   forwarding_policy_id: null,
   distribution_policy_id: null,

@@ -218,7 +218,7 @@ const ListMailboxes = () => {
     const payload = {
       email_identity: emailIdentity,
       enabled: mailboxData.enabled ?? true,
-      allocate_quota: Number(mailboxData.allocate_quota) || 0.1,
+      allocate_quota: Number(mailboxData.allocate_quota) || 0.2,
       general_policy_id: mailboxData.general_policy_id || null,
       forwarding_policy_id: mailboxData.forwarding_policy_id || null,
       distribution_policy_id: mailboxData.distribution_policy_id || null,
@@ -1185,7 +1185,7 @@ const ListMailboxes = () => {
             return {
               email_identity: "",
               enabled: mailboxData.is_enabled ?? true,
-              allocate_quota: mailboxData.quota_allocated || 0.1,
+              allocate_quota: mailboxData.quota_allocated || 0.2,
               general_policy_id: mailboxData.general_policy_id || null,
               forwarding_policy_id: mailboxData.forwarding_policy_id || null,
               distribution_policy_id:

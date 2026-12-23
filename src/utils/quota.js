@@ -18,6 +18,11 @@
 // Quotas are stored in binary GB (GiB), matching Dovecot's quota accounting.
 export const BYTES_PER_GB = 1024 ** 3;
 
+// Smallest mailbox quota that can be allocated, in GB.
+export const MIN_MAILBOX_QUOTA_GB = 0.2;
+// Smallest Files quota that can be allocated, in GB.
+export const MIN_FILES_QUOTA_GB = 0.1;
+
 /** Raw (unrounded) GB from a byte count. Use for math, never for display. */
 export const bytesToGB = (bytes) => {
   const n = Number(bytes);

@@ -43,7 +43,7 @@ import {
   EMPLOYEE_ID_REGEX,
 } from "@/constants/constants";
 
-const MIN_QUOTA_GB = 0.1;
+import { MIN_MAILBOX_QUOTA_GB, MIN_FILES_QUOTA_GB } from "@/utils/quota";
 
 const identityFormSchema = yup.object().shape({
   email_prefix: yup
@@ -110,24 +110,34 @@ const identityFormSchema = yup.object().shape({
   is_files_enabled: yup.boolean().default(false),
   allocate_quota: yup
     .number()
-    .transform((value, orig) => (orig === "" || isNaN(value) ? undefined : value))
+    .transform((value, orig) =>
+      orig === "" || isNaN(value) ? undefined : value,
+    )
     .when("is_mailbox_enabled", {
       is: true,
       then: (schema) =>
         schema
           .required("Mailbox quota is required")
-          .min(MIN_QUOTA_GB, `Mailbox quota must be at least ${MIN_QUOTA_GB} GB`),
+          .min(
+            MIN_MAILBOX_QUOTA_GB,
+            `Mailbox quota must be at least ${MIN_MAILBOX_QUOTA_GB} GB`,
+          ),
       otherwise: (schema) => schema.notRequired(),
     }),
   files_quota_allocated: yup
     .number()
-    .transform((value, orig) => (orig === "" || isNaN(value) ? undefined : value))
+    .transform((value, orig) =>
+      orig === "" || isNaN(value) ? undefined : value,
+    )
     .when("is_files_enabled", {
       is: true,
       then: (schema) =>
         schema
           .required("Files quota is required")
-          .min(MIN_QUOTA_GB, `Files quota must be at least ${MIN_QUOTA_GB} GB`),
+          .min(
+            MIN_FILES_QUOTA_GB,
+            `Files quota must be at least ${MIN_FILES_QUOTA_GB} GB`,
+          ),
       otherwise: (schema) => schema.notRequired(),
     }),
 });
@@ -247,8 +257,8 @@ const AddIdentity = () => {
       is_mailbox_enabled: false,
       is_chat_enabled: false,
       is_files_enabled: false,
-      allocate_quota: 0.1,
-      files_quota_allocated: 0.1,
+      allocate_quota: MIN_MAILBOX_QUOTA_GB,
+      files_quota_allocated: MIN_FILES_QUOTA_GB,
     },
     resolver: yupResolver(identityFormSchema),
     mode: "onChange",

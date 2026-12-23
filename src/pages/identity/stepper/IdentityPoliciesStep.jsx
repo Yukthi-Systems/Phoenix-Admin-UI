@@ -182,7 +182,7 @@ function IdentityPoliciesStep({
                     errors={errors}
                     type="number"
                     step="0.1"
-                    min="0.1"
+                    min="0.2"
                     placeholder="Enter quota in GB"
                   />
                 )}
