@@ -16,17 +16,36 @@
  */
 
 import React from "react";
+import {
+  bytesToGB,
+  quotaPercent,
+  formatPercent,
+  formatGB,
+} from "@/utils/quota";
 
+/**
+ * Pass `utilizedBytes` (raw bytes) when available: the percentage is then
+ * computed from exact bytes instead of a pre-rounded GB value, which would
+ * skew small quotas (e.g. 0.02 / 0.05 GB = 40% when the real usage is 32%).
+ */
 const ProgressBar = ({
   utilized,
+  utilizedBytes,
   allocated,
   showValues = true,
   className = "",
 }) => {
-  const utilizedGb = parseFloat(utilized);
-  const allocatedGb = parseFloat(allocated);
-  const percentage = allocatedGb > 0 ? (utilizedGb / allocatedGb) * 100 : 0;
-  const remainingGb = allocatedGb - utilizedGb;
+  const hasBytes = utilizedBytes !== undefined && utilizedBytes !== null;
+  const utilizedGb = hasBytes
+    ? bytesToGB(utilizedBytes)
+    : parseFloat(utilized) || 0;
+  const allocatedGb = parseFloat(allocated) || 0;
+  const percentage = hasBytes
+    ? quotaPercent(utilizedBytes, allocatedGb)
+    : allocatedGb > 0
+      ? (utilizedGb / allocatedGb) * 100
+      : 0;
+  const remainingGb = Math.max(allocatedGb - utilizedGb, 0);
 
   // Determine color based on percentage
   let barColor = "bg-primary";
@@ -39,7 +58,7 @@ const ProgressBar = ({
     textColor = "text-warning";
   }
 
-  const tooltipText = `Utilized: ${utilizedGb.toFixed(2)} GB / Allocated: ${allocatedGb.toFixed(2)} GB (${remainingGb.toFixed(2)} GB remaining)`;
+  const tooltipText = `Utilized: ${formatGB(utilizedGb)} GB / Allocated: ${formatGB(allocatedGb)} GB (${formatGB(remainingGb)} GB remaining)`;
 
   return (
     <div className={`w-full max-w-[280px] ${className}`} title={tooltipText}>
@@ -52,7 +71,7 @@ const ProgressBar = ({
           ></div>
         </div>
         <span className={`text-xs font-medium min-w-max ${textColor}`}>
-          {percentage.toFixed(0)}%
+          {formatPercent(percentage)}
         </span>
       </div>
 
@@ -60,7 +79,7 @@ const ProgressBar = ({
       {showValues && (
         <div className="flex justify-between items-center text-xs text-muted-foreground">
           <span>
-            {utilizedGb.toFixed(2)} GB / {allocatedGb.toFixed(2)} GB
+            {formatGB(utilizedGb)} GB / {formatGB(allocatedGb)} GB
           </span>
         </div>
       )}

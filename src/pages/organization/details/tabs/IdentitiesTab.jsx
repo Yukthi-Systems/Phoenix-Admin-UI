@@ -25,6 +25,7 @@ import StatusBadge from "@/components/common/StatusBadge";
 import { Link } from "react-router-dom";
 import { useTablePagination } from "@/hooks/useTablePagination";
 import { useUserTimezone } from "@/hooks/useTimezone";
+import { bytesToGB, quotaPercent, formatGB } from "@/utils/quota";
 import {
   useReactTable,
   getCoreRowModel,
@@ -72,10 +73,6 @@ const IdentitiesTab = ({ orgId }) => {
   const totalPages = mailboxesData?.total_pages ?? 1;
   const totalCount = mailboxesData?.total_rows ?? 0;
 
-  function bytesToGB(bytes = 0) {
-    return (bytes / 1024 ** 3).toFixed(2);
-  }
-
   const columns = useMemo(
     () => [
       {
@@ -96,23 +93,23 @@ const IdentitiesTab = ({ orgId }) => {
         cell: ({ row }) => {
           const { quota_utilized_bytes = 0, quota_allocated = 0 } =
             row.original;
-          const utilizedGb = Number(bytesToGB(quota_utilized_bytes));
+          const utilizedGb = bytesToGB(quota_utilized_bytes);
+          const usagePercent = quotaPercent(
+            quota_utilized_bytes,
+            quota_allocated,
+          );
           return (
             <div className="flex flex-col gap-1 w-full max-w-[150px]">
               <div className="flex justify-between text-xs text-muted-foreground">
                 <span>
-                  {utilizedGb} / {quota_allocated} GB
+                  {formatGB(utilizedGb)} / {quota_allocated} GB
                 </span>
               </div>
               <div className="bg-muted h-1.5 w-full rounded-full overflow-hidden">
                 <div
                   className="bg-primary h-1.5 rounded-full transition-all"
                   style={{
-                    width: `${
-                      quota_allocated > 0
-                        ? Math.min((utilizedGb / quota_allocated) * 100, 100)
-                        : 0
-                    }%`,
+                    width: `${Math.min(usagePercent, 100)}%`,
                   }}
                 />
               </div>

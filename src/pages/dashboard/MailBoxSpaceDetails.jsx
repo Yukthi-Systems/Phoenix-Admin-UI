@@ -16,13 +16,9 @@
  */
 
 import { AlertCircle, Mail } from "lucide-react";
+import { bytesToGB, formatGB, formatPercent } from "@/utils/quota";
 
 const MailboxSpaceDetails = ({ processedData, mailboxesSpace }) => {
-  const bytesToGB = (bytes) => {
-    if (!bytes || bytes === 0) return 0;
-    return (bytes / (1024 * 1024 * 1024)).toFixed(2);
-  };
-
   const getProgressBarColor = (percentage) => {
     if (percentage >= 90) return "bg-destructive";
     if (percentage >= 80) return "bg-warning";
@@ -40,7 +36,7 @@ const MailboxSpaceDetails = ({ processedData, mailboxesSpace }) => {
     inactiveMailboxes,
     emailsCount,
   }) => {
-    const utilizedGB = bytesToGB(utilizedBytes);
+    const utilizedGB = formatGB(bytesToGB(utilizedBytes));
 
     return (
       <div className="bg-muted/20 space-y-2 rounded-lg p-3">
@@ -65,7 +61,7 @@ const MailboxSpaceDetails = ({ processedData, mailboxesSpace }) => {
             ></div>
           </div>
           <div className="text-muted-foreground absolute -top-10 right-0 text-xs">
-            {percentage.toFixed(1)}%
+            {formatPercent(percentage, 1)}
           </div>
         </div>
 

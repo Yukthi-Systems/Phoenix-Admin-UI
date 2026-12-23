@@ -1408,10 +1408,15 @@ export const IMPORT_FIELD_MAPPINGS = {
       // getDefaultSampleValue's generic number default.
       sampleValue: 0.1,
       sampleValue2: 2.5,
+      // Bulk edit never sends quota (see handleBulkEditIdentity in
+      // identity/list/index.jsx), so the column is create-only.
+      createOnly: true,
       validate: (value, item) => {
         if (item && item.is_mailbox_enabled) {
           const num = Number(value);
-          if (isNaN(num) || num < 0.1) return 0.1;
+          if (isNaN(num) || num < 0.1) {
+            throw new Error("Mailbox quota must be at least 0.1 GB");
+          }
           return num;
         }
         return 0.1;
@@ -1477,10 +1482,15 @@ export const IMPORT_FIELD_MAPPINGS = {
       // harmless 0.1 default instead of getDefaultSampleValue's generic 100.
       sampleValue: 0.1,
       sampleValue2: 2.5,
+      // Bulk edit never sends quota (see handleBulkEditIdentity in
+      // identity/list/index.jsx), so the column is create-only.
+      createOnly: true,
       validate: (value, item) => {
         if (item && item.is_files_enabled) {
           const num = Number(value);
-          if (isNaN(num) || num < 0.1) return 0.1;
+          if (isNaN(num) || num < 0.1) {
+            throw new Error("Files quota must be at least 0.1 GB");
+          }
           return num;
         }
         return 0.1;

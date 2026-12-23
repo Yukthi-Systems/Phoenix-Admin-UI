@@ -31,6 +31,7 @@ import TopIPLogins from "./TopIPlogin";
 import LoginsPerDomain from "./LoginsPerDomain";
 import SystemHealth from "./SystemHealth";
 import MailboxSpaceDetails from "./MailBoxSpaceDetails";
+import { quotaPercent } from "@/utils/quota";
 
 const bytesToGB = (bytes) => {
   if (!bytes || bytes === 0) return 0;
@@ -195,7 +196,11 @@ const Dashboard = () => {
           allocated: allocatedGB,
           utilizedBytes: data?.total_quota_utilized_bytes || 0,
           utilizedGB: utilizedGB,
-          percentage: allocatedGB > 0 ? (utilizedGB / allocatedGB) * 100 : 0,
+          // From raw bytes - utilizedGB is rounded to 2dp for display only.
+          percentage: quotaPercent(
+            data?.total_quota_utilized_bytes || 0,
+            allocatedGB,
+          ),
           totalMailboxes: data?.total_mailboxes || 0,
           activeMailboxes: data?.total_active_mailboxes || 0,
           inactiveMailboxes: data?.total_inactive_mailboxes || 0,

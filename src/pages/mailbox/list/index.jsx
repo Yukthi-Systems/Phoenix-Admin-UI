@@ -369,7 +369,7 @@ const ListMailboxes = () => {
           const { quota_utilized_bytes, quota_allocated } = row.original;
           return (
             <ProgressBar
-              utilized={bytesToGB(quota_utilized_bytes)}
+              utilizedBytes={quota_utilized_bytes ?? 0}
               allocated={quota_allocated}
             />
           );
@@ -528,10 +528,6 @@ const ListMailboxes = () => {
     toggleItem,
     isItemSelected,
   ]);
-
-  function bytesToGB(bytes = 0) {
-    return (bytes / 1024 ** 3).toFixed(2);
-  }
 
   const handleEdit = (row) => {
     navigate(`/mailbox/edit/${row.email}`);

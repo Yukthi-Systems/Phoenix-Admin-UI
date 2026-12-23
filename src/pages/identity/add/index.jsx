@@ -43,6 +43,8 @@ import {
   EMPLOYEE_ID_REGEX,
 } from "@/constants/constants";
 
+const MIN_QUOTA_GB = 0.1;
+
 const identityFormSchema = yup.object().shape({
   email_prefix: yup
     .string()
@@ -106,7 +108,28 @@ const identityFormSchema = yup.object().shape({
   is_mailbox_enabled: yup.boolean().default(false),
   is_chat_enabled: yup.boolean().default(false),
   is_files_enabled: yup.boolean().default(false),
-  files_quota_allocated: yup.number().default(0.1),
+  allocate_quota: yup
+    .number()
+    .transform((value, orig) => (orig === "" || isNaN(value) ? undefined : value))
+    .when("is_mailbox_enabled", {
+      is: true,
+      then: (schema) =>
+        schema
+          .required("Mailbox quota is required")
+          .min(MIN_QUOTA_GB, `Mailbox quota must be at least ${MIN_QUOTA_GB} GB`),
+      otherwise: (schema) => schema.notRequired(),
+    }),
+  files_quota_allocated: yup
+    .number()
+    .transform((value, orig) => (orig === "" || isNaN(value) ? undefined : value))
+    .when("is_files_enabled", {
+      is: true,
+      then: (schema) =>
+        schema
+          .required("Files quota is required")
+          .min(MIN_QUOTA_GB, `Files quota must be at least ${MIN_QUOTA_GB} GB`),
+      otherwise: (schema) => schema.notRequired(),
+    }),
 });
 
 const STEPS = [
@@ -139,7 +162,13 @@ const STEPS = [
     id: "policies",
     label: "Policies",
     description: "Access control",
-    fields: ["restriction_policy_id", "department_id", "is_enabled"],
+    fields: [
+      "restriction_policy_id",
+      "department_id",
+      "is_enabled",
+      "allocate_quota",
+      "files_quota_allocated",
+    ],
   },
   {
     id: "preview",

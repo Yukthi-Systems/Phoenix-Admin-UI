@@ -70,6 +70,12 @@ import { domainAtom } from "@/store/domain";
 import GetDistributionPolicyName from "@/components/common/GetDistributionPolicyName";
 import GetForwardingPolicyName from "@/components/common/GetForwardingPolicyName";
 import DropdownButton from "@/components/common/DropdownButton";
+import {
+  bytesToGB,
+  quotaPercent,
+  formatPercent,
+  formatGB,
+} from "@/utils/quota";
 
 const EmailType = [
   { value: "NORMAL", label: "Mailbox" },
@@ -108,6 +114,10 @@ const MailboxDetails = () => {
     email_prefix,
   );
   const mailbox_details = data?.mailbox_details ?? null;
+  const usagePercent = quotaPercent(
+    mailbox_details?.quota_utilized_bytes,
+    mailbox_details?.quota_allocated,
+  );
 
   const handleStatus = (row) => {
     setStatusId(row.email);
@@ -316,10 +326,6 @@ const MailboxDetails = () => {
     </div>
   );
 
-  function bytesToGB(bytes = 0) {
-    return (bytes / 1024 ** 3).toFixed(2);
-  }
-
   const ListDisplay = ({ items, emptyMessage = "None configured" }) => (
     <div className="space-y-1">
       {items && items.length > 0 ? (
@@ -415,40 +421,20 @@ const MailboxDetails = () => {
                   />
                   <InfoItem
                     label="Utilized"
-                    value={`${bytesToGB(mailbox_details?.quota_utilized_bytes) || 0} GB`}
+                    value={`${formatGB(bytesToGB(mailbox_details?.quota_utilized_bytes))} GB`}
                   />
                   <div className="mt-3 pt-3 border-t border-border">
                     <div className="flex justify-between text-xs text-muted-foreground mb-1">
                       <span className="text-left">Usage</span>
                       <span className="text-right">
-                        {mailbox_details?.quota_allocated > 0
-                          ? Math.round(
-                              (bytesToGB(
-                                mailbox_details?.quota_utilized_bytes,
-                              ) /
-                                mailbox_details.quota_allocated) *
-                                100,
-                            )
-                          : 0}
-                        %
+                        {formatPercent(usagePercent)}
                       </span>
                     </div>
                     <div className="w-full bg-muted rounded-full h-1.5">
                       <div
                         className="bg-primary h-1.5 rounded-full transition-all duration-300"
                         style={{
-                          width: `${
-                            mailbox_details?.quota_allocated > 0
-                              ? Math.min(
-                                  (bytesToGB(
-                                    mailbox_details?.quota_utilized_bytes,
-                                  ) /
-                                    mailbox_details.quota_allocated) *
-                                    100,
-                                  100,
-                                )
-                              : 0
-                          }%`,
+                          width: `${Math.min(usagePercent, 100)}%`,
                         }}
                       ></div>
                     </div>
