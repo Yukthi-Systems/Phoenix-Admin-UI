@@ -23,7 +23,7 @@ import {
   getPaginationRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Trash2, Plus, MessageCircle } from "lucide-react";
+import { Trash2, Plus, Upload } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import DomainSelector from "@/components/shared/DomainSelector";
@@ -46,6 +46,7 @@ import {
 import { useBulkSelection } from "@/hooks/useBulkSelection";
 import { useToastify } from "@/hooks/useToastify";
 import { useTablePagination } from "@/hooks/useTablePagination";
+import { useServiceUserImport } from "@/hooks/useServiceUserImport";
 import ServiceSetupBanner, {
   useServiceSetupStatus,
 } from "@/components/common/ServiceSetupBanner";
@@ -75,6 +76,14 @@ const ChatUsers = () => {
   const { mutateAsync: createChatUser } = useCreateChatUser();
   const { mutate: toggleStatus } = useToggleChatUserStatus();
   const { mutate: deleteUser, isPending: isDeleting } = useDeleteChatUser();
+
+  const { openImport, isImportAvailable, importModal } = useServiceUserImport({
+    serviceName: "Chat",
+    entityName: "chat user",
+    domainName,
+    createOne: ({ email }) => createChatUser({ domain: domainName, email }),
+    invalidateKey: "chat_users",
+  });
 
   useEffect(() => {
     if (pagination.pageIndex > 0) {
@@ -116,7 +125,6 @@ const ChatUsers = () => {
       );
     }
   };
-
 
   const handleDelete = (user) => {
     setDeleteValue(user.email);
@@ -378,6 +386,24 @@ const ChatUsers = () => {
               />
             </div>
 
+            {domainName &&
+              permissions.includes("chat:create") &&
+              isImportAvailable && (
+                <button
+                  onClick={openImport}
+                  disabled={chatNotConfigured}
+                  title={
+                    chatNotConfigured
+                      ? "Set up Chat for this organization before importing users"
+                      : "Enable Chat for many users at once from a CSV or Excel file"
+                  }
+                  className="flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-muted transition-all disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Upload size={16} />
+                  Import
+                </button>
+              )}
+
             {domainName && permissions.includes("chat:create") && (
               <button
                 onClick={() => setShowAddModal(true)}
@@ -428,9 +454,7 @@ const ChatUsers = () => {
         serviceName="Chat"
         queryKey="chat_users"
         fetchExistingPage={(page, size) => getChatUsers(domainName, size, page)}
-        enableUser={(email) =>
-          createChatUser({ domain: domainName, email })
-        }
+        enableUser={(email) => createChatUser({ domain: domainName, email })}
         onEnabled={(enabled) => {
           toast(
             "success",
@@ -439,6 +463,9 @@ const ChatUsers = () => {
           queryClient.invalidateQueries({ queryKey: ["chat_users"] });
         }}
       />
+
+      {/* Bulk import: CSV / Excel */}
+      {importModal}
 
       {/* Delete Modal */}
       <DeleteModelBox

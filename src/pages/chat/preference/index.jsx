@@ -127,11 +127,11 @@ function FileSizeLimitRow({ value, onValueChange, disabled }) {
         </div>
         <div>
           <p className="text-sm font-semibold text-foreground">
-            Per-File Size Limit
+            Largest file allowed
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Maximum allowed file size per upload. Files exceeding this limit
-            will be rejected.
+            The biggest single file someone can send in chat. Bigger files
+            can&apos;t be sent.
           </p>
         </div>
       </div>
@@ -174,10 +174,10 @@ function roundGB(value) {
 
 function getQuotaError(value, availableSize) {
   if (!Number.isFinite(value) || value <= 0) {
-    return "Enter a quota greater than 0 GB - chat cannot be used without storage.";
+    return "Enter a number bigger than 0. Chat needs some storage space to work.";
   }
   if (value > availableSize) {
-    return `Exceeds available: ${availableSize} GB`;
+    return `That's more than you have free. Only ${availableSize} GB is free.`;
   }
   return null;
 }
@@ -208,10 +208,11 @@ function QuotaRow({
         </div>
         <div>
           <p className="text-sm font-semibold text-foreground">
-            Total Allocated Quota
+            Total storage for chat
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Maximum storage space allowed for chat files (GB).
+            How much space all chat files in your organization can use together,
+            in GB.
           </p>
         </div>
       </div>
@@ -245,10 +246,7 @@ function QuotaRow({
           <button
             onClick={onUpdate}
             disabled={
-              disabled ||
-              isUpdating ||
-              !!updateDisabledReason ||
-              !!quotaError
+              disabled || isUpdating || !!updateDisabledReason || !!quotaError
             }
             title={updateDisabledReason || undefined}
             className={`rounded-lg px-4 py-1.5 text-xs font-medium shadow transition-all disabled:opacity-50 ${
@@ -257,7 +255,7 @@ function QuotaRow({
                 : "bg-secondary text-secondary-foreground hover:bg-secondary/80"
             }`}
           >
-            {isUpdating ? "Updating..." : "Update Quota"}
+            {isUpdating ? "Updating..." : "Update storage"}
           </button>
         </div>
         {quotaError && (
@@ -384,13 +382,13 @@ export default function ChatPreferencePage() {
       toast(
         "success",
         isNewConfig
-          ? "Chat configuration created successfully."
-          : "Chat preferences saved successfully.",
+          ? "Chat is set up for your organization."
+          : "Your changes are saved.",
       );
       refetch();
     } catch (err) {
       const message = err?.message || "Unknown error";
-      toast("error", `Failed to save preferences: ${message}`);
+      toast("error", `Couldn't save your changes: ${message}`);
     }
   };
 
@@ -411,11 +409,11 @@ export default function ChatPreferencePage() {
         ...prev,
         quotaAllocated: prefs.quotaAllocated,
       }));
-      toast("success", "Chat quota updated successfully.");
+      toast("success", "Chat storage updated.");
       refetch();
     } catch (err) {
       const message = err?.message || "Unknown error";
-      toast("error", `Failed to update quota: ${message}`);
+      toast("error", `Couldn't update chat storage: ${message}`);
     }
   };
 
@@ -425,7 +423,7 @@ export default function ChatPreferencePage() {
     !selectedOrg?.chat_service_enabled
   ) {
     return (
-      <AccessDenied content="Don't have the access to list the Chat Preference." />
+      <AccessDenied content="You don't have permission to see Chat settings." />
     );
   }
 
@@ -438,11 +436,7 @@ export default function ChatPreferencePage() {
         <button
           id="save-chat-preferences-btn"
           onClick={handleSave}
-          disabled={
-            !canSave ||
-            isSaving ||
-            !!quotaError
-          }
+          disabled={!canSave || isSaving || !!quotaError}
           className="flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow transition-all
             hover:bg-primary/90
             disabled:cursor-not-allowed disabled:opacity-40"
@@ -455,7 +449,7 @@ export default function ChatPreferencePage() {
           ) : (
             <>
               <Save size={15} />
-              {isNewConfig ? "Create Configuration" : "Save Preferences"}
+              {isNewConfig ? "Set up Chat" : "Save changes"}
             </>
           )}
         </button>
@@ -466,10 +460,9 @@ export default function ChatPreferencePage() {
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5 text-sm text-primary">
           <Info size={15} className="shrink-0" />
           <span>
-            Chat hasn&apos;t been configured for this organization yet. Review
-            the preferences and storage quota below, then click{" "}
-            <span className="font-semibold">Create Configuration</span> to set
-            it up.
+            Chat isn&apos;t set up for your organization yet. Check the settings
+            and storage space below, then click{" "}
+            <span className="font-semibold">Set up Chat</span>.
           </span>
         </div>
       )}
@@ -478,9 +471,8 @@ export default function ChatPreferencePage() {
       {isDirty && !isNewConfig && (
         <div className="mb-4 flex items-center gap-2 rounded-lg border border-warning/30 bg-warning/10 px-4 py-2.5 text-sm text-warning">
           <Info size={15} className="shrink-0" />
-          You have unsaved changes. Click{" "}
-          <span className="mx-1 font-semibold">Save Preferences</span> to apply
-          them.
+          You have changes that aren&apos;t saved yet. Click{" "}
+          <span className="mx-1 font-semibold">Save changes</span> to keep them.
         </div>
       )}
 
@@ -488,10 +480,9 @@ export default function ChatPreferencePage() {
       <div className="mb-6 flex items-start gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
         <Info size={15} className="mt-0.5 shrink-0 text-primary" />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          These settings control the chat functionality available to all users
-          in your organization. Changes take effect immediately after saving.
-          Disabling a feature will prevent users from accessing it across all
-          platforms.
+          These settings apply to everyone in your organization who uses Chat.
+          Changes start working as soon as you save. If you turn something off,
+          nobody can use it - on any device.
         </p>
       </div>
 
@@ -499,38 +490,38 @@ export default function ChatPreferencePage() {
         {/* ── Settings cards ────────────────────────────────────────── */}
         <div className="col-span-1 space-y-3 lg:col-span-2">
           <h2 className="mb-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Chat Channels
+            Ways to chat
           </h2>
 
           <PreferenceToggleRow
             icon={MessageCircle}
             iconColor="bg-blue-500"
-            title="Enable Direct Chat"
-            description="Allow users to send and receive one-on-one private messages. When disabled, users can only communicate through groups or channels."
+            title="Private messages"
+            description="Let people send private messages to one other person. If this is off, people can only chat in groups."
             checked={prefs.enableDirectChat}
             onToggle={() => toggle("enableDirectChat")}
-            badge="1-on-1"
+            badge="1-to-1"
           />
 
           <PreferenceToggleRow
             icon={Users}
             iconColor="bg-violet-500"
-            title="Enable Group & Channel Chat"
-            description="Allow users to create and participate in group conversations and public/private channels. Disabling this restricts all multi-user chat."
+            title="Group chats"
+            description="Let people create group chats and channels to talk with many people at once. If this is off, nobody can chat in groups."
             checked={prefs.enableGroupChat}
             onToggle={() => toggle("enableGroupChat")}
-            badge="Groups & Channels"
+            badge="Groups & channels"
           />
 
           <h2 className="mb-1 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            File Sharing
+            Files
           </h2>
 
           <PreferenceToggleRow
             icon={Paperclip}
             iconColor="bg-teal-500"
-            title="Enable File Sharing"
-            description="Allow users to attach and share files within chat messages. Disabling this blocks all file uploads and downloads through the chat interface."
+            title="Sharing files"
+            description="Let people send and open files in chat. If this is off, nobody can send or download files in chat."
             checked={prefs.enableFileSharing}
             onToggle={() => toggle("enableFileSharing")}
           />
@@ -544,7 +535,7 @@ export default function ChatPreferencePage() {
           />
 
           <h2 className="mb-1 mt-5 text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Storage & Quota
+            Storage space
           </h2>
 
           <QuotaRow
@@ -558,7 +549,7 @@ export default function ChatPreferencePage() {
             isQuotaChanged={prefs.quotaAllocated !== savedPrefs?.quotaAllocated}
             updateDisabledReason={
               isNewConfig
-                ? "Chat isn't configured yet - the quota is saved with Create Configuration"
+                ? "Chat isn't set up yet - your storage is saved when you click Set up Chat"
                 : null
             }
             quotaError={quotaError}
@@ -571,11 +562,11 @@ export default function ChatPreferencePage() {
             <div className="mb-4 flex items-center gap-2">
               <MessageSquare size={16} className="text-primary" />
               <h3 className="text-sm font-semibold text-foreground">
-                Current Configuration
+                Current settings
               </h3>
               {isNewConfig ? (
                 <span className="ml-auto rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
-                  Not configured
+                  Not set up
                 </span>
               ) : (
                 isDirty && (
@@ -589,30 +580,30 @@ export default function ChatPreferencePage() {
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">
-                  Direct Chat
+                  Private messages
                 </span>
                 <StatusPill
-                  label={prefs.enableDirectChat ? "Enabled" : "Disabled"}
+                  label={prefs.enableDirectChat ? "On" : "Off"}
                   active={prefs.enableDirectChat}
                 />
               </div>
 
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">
-                  Group / Channel Chat
+                  Group chats
                 </span>
                 <StatusPill
-                  label={prefs.enableGroupChat ? "Enabled" : "Disabled"}
+                  label={prefs.enableGroupChat ? "On" : "Off"}
                   active={prefs.enableGroupChat}
                 />
               </div>
 
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">
-                  File Sharing
+                  Sharing files
                 </span>
                 <StatusPill
-                  label={prefs.enableFileSharing ? "Enabled" : "Disabled"}
+                  label={prefs.enableFileSharing ? "On" : "Off"}
                   active={prefs.enableFileSharing}
                 />
               </div>
@@ -620,7 +611,7 @@ export default function ChatPreferencePage() {
               <div className="border-t border-border pt-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">
-                    Max File Size
+                    Largest file
                   </span>
                   <span
                     className={`text-xs font-semibold ${
@@ -638,10 +629,9 @@ export default function ChatPreferencePage() {
             {/* Tip */}
             <div className="mt-5 rounded-lg bg-muted/50 p-3">
               <p className="text-[11px] leading-relaxed text-muted-foreground">
-                <span className="font-semibold text-foreground">Tip:</span>{" "}
-                Disabling Direct Chat forces all communication into monitored
-                group channels, which is useful for compliance-driven
-                environments.
+                <span className="font-semibold text-foreground">Tip:</span> Turn
+                off private messages if every conversation should happen in
+                groups, where more people can see it.
               </p>
             </div>
           </div>

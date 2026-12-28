@@ -23,7 +23,7 @@ import {
   getPaginationRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Trash2, Plus } from "lucide-react";
+import { Trash2, Plus, Upload } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import DomainSelector from "@/components/shared/DomainSelector";
@@ -46,6 +46,7 @@ import {
 import { useBulkSelection } from "@/hooks/useBulkSelection";
 import { useToastify } from "@/hooks/useToastify";
 import { useTablePagination } from "@/hooks/useTablePagination";
+import { useServiceUserImport } from "@/hooks/useServiceUserImport";
 import ServiceSetupBanner from "@/components/common/ServiceSetupBanner";
 
 const TasksUsers = () => {
@@ -71,6 +72,15 @@ const TasksUsers = () => {
   const { mutateAsync: createTasksUser } = useCreateTasksUser();
   const { mutate: toggleStatus } = useToggleTasksUserStatus();
   const { mutate: deleteUser, isPending: isDeleting } = useDeleteTasksUser();
+
+  const { openImport, isImportAvailable, importModal } = useServiceUserImport({
+    serviceName: "Tasks & Calendar",
+    entityName: "task user",
+    domainName,
+    createOne: ({ email }) =>
+      createTasksUser({ domain: domainName, email, enable: true }),
+    invalidateKey: "tasks_users",
+  });
 
   useEffect(() => {
     if (pagination.pageIndex > 0) {
@@ -112,7 +122,6 @@ const TasksUsers = () => {
       );
     }
   };
-
 
   const handleDelete = (user) => {
     setDeleteValue(user.email);
@@ -376,6 +385,19 @@ const TasksUsers = () => {
               />
             </div>
 
+            {domainName &&
+              permissions.includes("tasks_calendar:create") &&
+              isImportAvailable && (
+                <button
+                  onClick={openImport}
+                  title="Enable Tasks & Calendar for many users at once from a CSV or Excel file"
+                  className="flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-muted transition-all"
+                >
+                  <Upload size={16} />
+                  Import
+                </button>
+              )}
+
             {domainName && permissions.includes("tasks_calendar:create") && (
               <button
                 onClick={() => setShowAddModal(true)}
@@ -419,7 +441,9 @@ const TasksUsers = () => {
         domainName={domainName}
         serviceName="Tasks & Calendar"
         queryKey="tasks_users"
-        fetchExistingPage={(page, size) => getTasksUsers(domainName, size, page)}
+        fetchExistingPage={(page, size) =>
+          getTasksUsers(domainName, size, page)
+        }
         enableUser={(email) =>
           createTasksUser({ domain: domainName, email, enable: true })
         }
@@ -431,6 +455,9 @@ const TasksUsers = () => {
           queryClient.invalidateQueries({ queryKey: ["tasks_users"] });
         }}
       />
+
+      {/* Bulk import: CSV / Excel */}
+      {importModal}
 
       {/* Delete Modal */}
       <DeleteModelBox

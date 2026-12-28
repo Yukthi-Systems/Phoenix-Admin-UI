@@ -27,28 +27,26 @@ import {
   XCircle,
 } from "lucide-react";
 
-// Log types and the statuses each one can report, exactly as the backend
-// stores them (values are sent as-is in log_type / log_status filters).
-export const MAIL_FLOW_TYPE_STATUSES = {
-  Cloud: ["Disclaimer-Added", "Validated"],
-  DKIM: ["DKIM Failed", "DKIM Passed", "DKIM Signing"],
-  Incoming: ["Accepted", "Blocked", "Discarded", "Moved", "Passed"],
-  Outgoing: [
-    "Blocked",
-    "Bounced",
-    "Deferred",
-    "Deleted",
-    "Delivered",
-    "Expired",
-  ],
-  Relay: ["Deleted", "Quarantined", "SpamCheck", "Success"],
-};
+// Log types offered in the Type filter: the backend team's list, in their
+// order, spelled as the backend stores them (sent as-is in log_type). Rows of
+// other types (Cloud, Relay) still get their colour/icon from TYPE_STYLES.
+export const MAIL_FLOW_TYPES = ["Incoming", "Outgoing", "DKIM"];
 
-export const MAIL_FLOW_TYPES = Object.keys(MAIL_FLOW_TYPE_STATUSES);
-
-const ALL_STATUSES = [
-  ...new Set(Object.values(MAIL_FLOW_TYPE_STATUSES).flat()),
-].sort((a, b) => a.localeCompare(b));
+// Statuses offered in the Status filter: the backend team's list of valid
+// statuses, in their order (sent as-is in log_status). Log rows can still
+// carry other statuses; getStatusTone below colours those too.
+const FILTER_STATUSES = [
+  "Delivered",
+  "Accepted",
+  "Blocked",
+  "Discarded",
+  "Moved",
+  "Passed",
+  "Deferred",
+  "Bounced",
+  "Expired",
+  "DKIM Passed",
+];
 
 // The type filter always offers every type, whatever status is selected.
 export const typeOptions = [
@@ -59,7 +57,7 @@ export const typeOptions = [
 // The status filter always offers every status, whatever type is selected.
 export const statusOptions = [
   { value: "", label: "All Statuses" },
-  ...ALL_STATUSES.map((status) => ({ value: status, label: status })),
+  ...FILTER_STATUSES.map((status) => ({ value: status, label: status })),
 ];
 
 const SUCCESS_STATUSES = [
@@ -191,8 +189,7 @@ export const toDisplayText = (value) => {
   return String(value);
 };
 
-const toTextList = (value) =>
-  asArray(value).map(toDisplayText).filter(Boolean);
+const toTextList = (value) => asArray(value).map(toDisplayText).filter(Boolean);
 
 // Returns a display-safe copy of a mail flow log row.
 export const normalizeMailFlowLog = (log) => {

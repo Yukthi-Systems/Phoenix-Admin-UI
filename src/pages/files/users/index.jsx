@@ -16,7 +16,6 @@
  */
 
 import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
 import { useAtomValue } from "jotai";
 import { userProfileAtom } from "@/store/userProfile";
 import { parentOrgAtom } from "@/store/userInfo";
@@ -25,7 +24,14 @@ import {
   getPaginationRowModel,
   useReactTable,
 } from "@tanstack/react-table";
-import { Trash2, Plus, ChartPie, CheckCircle, XCircle } from "lucide-react";
+import {
+  Trash2,
+  Plus,
+  Upload,
+  ChartPie,
+  CheckCircle,
+  XCircle,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import DomainSelector from "@/components/shared/DomainSelector";
@@ -38,13 +44,14 @@ import DeleteModelBox from "@/components/common/DeleteModelBox";
 import BulkDeleteModal from "@/components/common/BulkDeleteModal";
 import MultiDelete from "@/components/shared/MultiDelete";
 import EditModelBox from "@/components/common/EditModelBox";
-import { EmailIdentityInfiniteSelectionField } from "@/components/common/infiniteSelectors/EmailIdentityInfiniteSelectionField";
-import { Button, SubmitButton } from "@/components/common/Buttons";
+import ServiceUserPicker from "@/components/common/ServiceUserPicker";
+import { Button } from "@/components/common/Buttons";
 import { Input } from "@/components/common/Inputs";
 import StatusBadge from "@/components/common/StatusBadge";
 import TableActionsDropdown from "@/components/common/TableActionDropdown";
 import ProgressBar from "@/components/common/Progress";
 import FileUserQuotaModal from "./FileUserQuotaModal";
+import { getFileUsers } from "@/api/files";
 import {
   useGetFileUsers,
   useCreateFileUser,
@@ -53,9 +60,9 @@ import {
   useUpdateFileUserQuota,
 } from "@/hooks/useFiles";
 import { useBulkSelection } from "@/hooks/useBulkSelection";
-import { runInBatches } from "@/utils/batchUtils";
 import { useToastify } from "@/hooks/useToastify";
 import { useTablePagination } from "@/hooks/useTablePagination";
+import { useServiceUserImport } from "@/hooks/useServiceUserImport";
 import ServiceSetupBanner from "@/components/common/ServiceSetupBanner";
 
 const FileUsers = () => {
@@ -63,23 +70,9 @@ const FileUsers = () => {
   const { pagination, onPaginationChange: setPagination } =
     useTablePagination();
   const [showAddModal, setShowAddModal] = useState(false);
-  const {
-    control: addUserControl,
-    register: registerAddUser,
-    watch: watchAddUser,
-    reset: resetAddUser,
-    setValue: setAddUserValue,
-    formState: { errors: addUserErrors },
-  } = useForm({
-    defaultValues: {
-      email_identity: [],
-      quota_allocated: 1,
-      enable_user: true,
-    },
-  });
-  const selectedIdentities = watchAddUser("email_identity") || [];
-  const [isCreating, setIsCreating] = useState(false);
-  const selectedQuota = watchAddUser("quota_allocated");
+  // Options for the "Add File User" dialog, applied to every ticked user
+  const [addQuota, setAddQuota] = useState("1");
+  const [addEnabled, setAddEnabled] = useState(true);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
   const [deleteValue, setDeleteValue] = useState("");
@@ -105,6 +98,21 @@ const FileUsers = () => {
   const { mutate: deleteUser, isPending: isDeleting } = useDeleteFileUser();
   const { mutate: updateQuota, isPending: isUpdatingQuota } =
     useUpdateFileUserQuota();
+
+  const { openImport, isImportAvailable, importModal } = useServiceUserImport({
+    serviceName: "Files",
+    entityName: "file user",
+    domainName,
+    withFileOptions: true,
+    createOne: ({ email, quota_allocated, enable_user }) =>
+      createFileUser({
+        domain_name: domainName,
+        email_identity: email,
+        quota_allocated: Number(quota_allocated),
+        enable_user,
+      }),
+    invalidateKey: "file_users",
+  });
 
   useEffect(() => {
     if (pagination.pageIndex > 0) {
@@ -158,54 +166,6 @@ const FileUsers = () => {
         },
       );
     }
-  };
-
-  const handleAddUser = async (e) => {
-    e.preventDefault();
-    if (!domainName || selectedIdentities.length === 0) return;
-
-    setIsCreating(true);
-    const results = await runInBatches(selectedIdentities, (email) =>
-      createFileUser({
-        domain_name: domainName,
-        email_identity: email,
-        quota_allocated: Number(selectedQuota),
-        enable_user: watchAddUser("enable_user"),
-      }),
-    );
-    setIsCreating(false);
-
-    const failed = results.filter((result) => !result.ok);
-    const succeeded = results.length - failed.length;
-    if (succeeded > 0) {
-      toast(
-        "success",
-        `Enabled Files for ${succeeded} user${succeeded === 1 ? "" : "s"}`,
-      );
-    }
-    if (failed.length === 0) {
-      setShowAddModal(false);
-      resetAddUser({
-        email_identity: [],
-        quota_allocated: 1,
-        enable_user: true,
-      });
-      return;
-    }
-    // Leave only the failures selected so they can be retried as-is.
-    setAddUserValue(
-      "email_identity",
-      failed.map((result) => result.item),
-    );
-    toast(
-      "error",
-      `Failed for ${failed
-        .map(
-          (result) =>
-            `${result.item}: ${result.error?.response?.data?.message || result.error?.message || "Unknown error"}`,
-        )
-        .join("; ")}`,
-    );
   };
 
   const handleDelete = (user) => {
@@ -497,10 +457,20 @@ const FileUsers = () => {
     }
   }
 
-  const maxQuota = parentOrg?.available_size || 0;
-  // The quota is applied to every selected identity.
-  const totalRequestedQuota =
-    (Number(selectedQuota) || 0) * Math.max(selectedIdentities.length, 1);
+  const maxQuota = Number(parentOrg?.available_size) || 0;
+  const addQuotaNumber = Number(addQuota);
+
+  // The quota is given to every ticked user, so it must fit n times.
+  const getAddBlockReason = (count) => {
+    if (!Number.isFinite(addQuotaNumber) || addQuotaNumber <= 0) {
+      return "Enter a quota bigger than 0 GB.";
+    }
+    const total = addQuotaNumber * count;
+    if (total > maxQuota) {
+      return `${count} user${count === 1 ? "" : "s"} x ${addQuotaNumber} GB = ${total.toFixed(2)} GB, but only ${maxQuota.toFixed(2)} GB is free. Lower the quota or tick fewer users.`;
+    }
+    return null;
+  };
 
   return (
     <div className="h-full w-full px-2">
@@ -527,6 +497,19 @@ const FileUsers = () => {
                 setDomainName={setDomainName}
               />
             </div>
+
+            {domainName &&
+              permissions.includes("file:create") &&
+              isImportAvailable && (
+                <button
+                  onClick={openImport}
+                  title="Enable Files for many users at once from a CSV or Excel file"
+                  className="flex items-center gap-2 rounded-lg border border-border bg-background px-4 py-2 text-sm font-medium text-foreground shadow-sm hover:bg-muted transition-all"
+                >
+                  <Upload size={16} />
+                  Import
+                </button>
+              )}
 
             {domainName && permissions.includes("file:create") && (
               <button
@@ -564,82 +547,63 @@ const FileUsers = () => {
         <NoDataFound content="Please select a domain first" />
       )}
 
-      {/* Add File User Modal */}
-      <EditModelBox
+      {/* Add users: checkbox list */}
+      <ServiceUserPicker
         isOpen={showAddModal}
-        handleCancel={() => {
-          setShowAddModal(false);
-          resetAddUser({
-            email_identity: [],
-            quota_allocated: 1,
-            enable_user: true,
-          });
+        onClose={() => setShowAddModal(false)}
+        domainName={domainName}
+        serviceName="Files"
+        queryKey="file_users"
+        fetchExistingPage={(page, size) => getFileUsers(domainName, size, page)}
+        enableUser={(email) =>
+          createFileUser({
+            domain_name: domainName,
+            email_identity: email,
+            quota_allocated: addQuotaNumber,
+            enable_user: addEnabled,
+          })
+        }
+        onEnabled={(enabled) => {
+          toast(
+            "success",
+            `Enabled Files for ${enabled} user${enabled === 1 ? "" : "s"}`,
+          );
+          queryClient.invalidateQueries({ queryKey: ["file_users"] });
         }}
-        label="Add File User"
-        outsideClick={false}
-      >
-        <div className="w-[40vw] max-h-[65vh] text-left">
-          <form
-            onSubmit={handleAddUser}
-            className="mx-auto rounded-xl px-6 py-4 space-y-6"
-          >
-            <div className="space-y-4">
-              <EmailIdentityInfiniteSelectionField
-                control={addUserControl}
-                name="email_identity"
-                isMulti
-                label="Select Identities for File Access"
-                domain_name={domainName}
-                placeholder="Search and select email identities..."
-              />
-
+        getBlockReason={getAddBlockReason}
+        extraFields={
+          <div className="flex flex-wrap items-end gap-4 rounded-lg border border-border p-3">
+            <div className="w-48">
               <Input
-                label="Quota per User (GB)"
+                label="Quota per user (GB)"
                 type="number"
                 min={0}
-                max={maxQuota}
                 step="0.01"
-                register={registerAddUser}
-                name="quota_allocated"
+                name="add_quota_allocated"
+                value={addQuota}
+                onChange={(e) => setAddQuota(e.target.value)}
                 isRequired
-                info={
-                  selectedIdentities.length > 1
-                    ? `${selectedIdentities.length} users x ${Number(selectedQuota) || 0} GB = ${totalRequestedQuota.toFixed(2)} GB of ${maxQuota.toFixed(2)} GB available`
-                    : `Up to ${maxQuota.toFixed(2)} GB available in this organization`
-                }
-              />
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  id="enable_user"
-                  className="border-border text-primary focus:ring-primary bg-background h-5 w-5 rounded-sm border transition-colors duration-200 focus:ring-2 focus:ring-offset-0"
-                  {...registerAddUser("enable_user")}
-                />
-                <label
-                  htmlFor="enable_user"
-                  className="text-foreground text-sm font-medium"
-                >
-                  Enable user immediately
-                </label>
-              </div>
-            </div>
-
-            <div className="flex justify-center pt-4">
-              <SubmitButton
-                label="Add File User"
-                isPending={isCreating}
-                disabled={
-                  selectedIdentities.length === 0 ||
-                  !selectedQuota ||
-                  Number(selectedQuota) <= 0 ||
-                  totalRequestedQuota > maxQuota
-                }
               />
             </div>
-          </form>
-        </div>
-      </EditModelBox>
+            <label className="flex cursor-pointer items-center gap-2 pb-2 text-sm font-medium text-foreground">
+              <input
+                type="checkbox"
+                checked={addEnabled}
+                onChange={(e) => setAddEnabled(e.target.checked)}
+                className="border-border text-primary focus:ring-primary bg-background h-4 w-4 rounded-sm border"
+              />
+              Enable user immediately
+            </label>
+            <p className="w-full text-xs text-muted-foreground">
+              Each ticked user gets this quota. {maxQuota.toFixed(2)} GB is free
+              in this organization.
+            </p>
+          </div>
+        }
+      />
+
+      {/* Bulk import: CSV / Excel */}
+      {importModal}
 
       {/* Status Change Modal */}
       {showStatusModal && (

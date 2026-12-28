@@ -182,8 +182,13 @@ const parseCSVFile = (file) => {
       dynamicTyping: true,
       transformHeader: (header) => header.trim(),
       complete: (results) => {
-        if (results.errors.length > 0) {
-          reject(new Error(`CSV parsing error: ${results.errors[0].message}`));
+        // A one-column file (e.g. just "Email") has no delimiter to detect;
+        // Papa reports that but falls back to "," which is right for it.
+        const errors = results.errors.filter(
+          (error) => error.code !== "UndetectableDelimiter",
+        );
+        if (errors.length > 0) {
+          reject(new Error(`CSV parsing error: ${errors[0].message}`));
         } else {
           resolve(results.data);
         }

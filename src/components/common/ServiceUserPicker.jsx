@@ -63,6 +63,9 @@ async function fetchAllExistingEmails(fetchPage) {
  *                         already have the service ({ data: { data, total_pages } })
  * @param enableUser       (email) => Promise, enables the service for one user
  * @param onEnabled        Called after a run in which at least one user was enabled
+ * @param extraFields      Optional inputs shown above the list (e.g. Files quota)
+ * @param getBlockReason   Optional (selectedCount) => string | null; a string
+ *                         disables Enable and is shown next to the button
  */
 export default function ServiceUserPicker({
   isOpen,
@@ -73,6 +76,8 @@ export default function ServiceUserPicker({
   fetchExistingPage,
   enableUser,
   onEnabled = () => {},
+  extraFields = null,
+  getBlockReason = () => null,
 }) {
   const [search, setSearch] = useState("");
   const [hideExisting, setHideExisting] = useState(true);
@@ -223,6 +228,7 @@ export default function ServiceUserPicker({
   };
 
   const failedCount = Object.keys(errors).length;
+  const blockReason = selected.size > 0 ? getBlockReason(selected.size) : null;
 
   return (
     <EditModelBox
@@ -262,6 +268,8 @@ export default function ServiceUserPicker({
             Hide users who already have {serviceName}
           </label>
         </div>
+
+        {extraFields}
 
         {!isLoading && !loadError && (
           <p className="text-xs text-muted-foreground">
@@ -369,6 +377,10 @@ export default function ServiceUserPicker({
           </div>
         </div>
 
+        {blockReason && !isRunning && (
+          <p className="text-sm text-destructive">{blockReason}</p>
+        )}
+
         {failedCount > 0 && !isRunning && (
           <p className="text-sm text-destructive">
             {failedCount} could not be enabled - they are still ticked so you
@@ -404,7 +416,7 @@ export default function ServiceUserPicker({
             </Button>
             <Button
               onClick={handleEnable}
-              disabled={selected.size === 0 || isRunning}
+              disabled={selected.size === 0 || isRunning || !!blockReason}
             >
               {isRunning
                 ? `Enabling ${progress.done}/${progress.total}...`
