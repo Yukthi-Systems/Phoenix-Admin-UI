@@ -54,6 +54,16 @@ import {
 } from "@/store/userInfo";
 import { useSyncedUiInfo } from "@/hooks/useSyncedUiInfo";
 
+// The API returns organization_info as a JSON string.
+const parseOrganizationInfo = (info) => {
+  if (typeof info !== "string") return info || {};
+  try {
+    return JSON.parse(info) || {};
+  } catch {
+    return {};
+  }
+};
+
 const OrganizationTreeView = () => {
   const { permissions = [], organization_id } = useAtomValue(userProfileAtom);
   const { email_service_enabled, chat_service_enabled } =
@@ -165,13 +175,22 @@ const OrganizationTreeView = () => {
     const nameById = new Map(
       all.map((org) => [org.organization_id, org.organization_name]),
     );
-    const organizations = all.map((org) => ({
-      ...org,
-      parent_organization_name: nameById.get(org.parent_organization_id) || "",
-      hierarchy_names: (org.hierarchy_path || [])
-        .map((id) => nameById.get(String(id)) || String(id))
-        .join(" > "),
-    }));
+    const organizations = all.map((org) => {
+      const details = parseOrganizationInfo(org.organization_info);
+      const [firstBranch] = Object.values(details.branches || {});
+      const [firstContact] = Object.values(details.contact_info || {});
+      return {
+        ...org,
+        details,
+        primary_branch: firstBranch,
+        primary_contact: firstContact,
+        parent_organization_name:
+          nameById.get(org.parent_organization_id) || "",
+        hierarchy_names: (org.hierarchy_path || [])
+          .map((id) => nameById.get(String(id)) || String(id))
+          .join(" > "),
+      };
+    });
 
     return { organizations, total_pages: 1 };
   };

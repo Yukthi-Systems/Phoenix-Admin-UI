@@ -270,9 +270,11 @@ export const deleteAttachmentPolicy = async (
 export const exportAttachmentPolicyList = async (
   organization_id,
   domain_name,
+  page = 1,
+  pageSize = 100,
 ) => {
   const method = "GET";
-  const url = `${API_URL}/policy/attachments/export/${organization_id}?domain_name=${domain_name}`;
+  const url = `${API_URL}/policy/attachments/export/${organization_id}?domain_name=${domain_name}&page=${page}&page_size=${pageSize}`;
 
   try {
     const res = await axios({
@@ -291,7 +293,7 @@ export const exportAttachmentPolicyList = async (
       type: "success",
       method,
       action_type: "export_attachment_policy_list",
-      payload: { organization_id, domain_name },
+      payload: { organization_id, domain_name, page, pageSize },
       message: `Attachment policies exported successfully - Domain: "${domain_name}"`,
     });
 
@@ -303,7 +305,7 @@ export const exportAttachmentPolicyList = async (
       type: "error",
       method,
       action_type: "export_attachment_policy_list",
-      payload: { organization_id, domain_name },
+      payload: { organization_id, domain_name, page, pageSize },
       message: `Failed to export attachment policies - Domain: "${domain_name}"`,
     });
 

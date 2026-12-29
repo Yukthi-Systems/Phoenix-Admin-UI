@@ -99,10 +99,14 @@ const ListAttachmentPolicy = () => {
   const fetchAttachmentPolicyForExport = async ({
     organization_id,
     domain_name,
+    page,
+    pageSize,
   }) => {
     const entries = await exportAttachmentPolicyList(
       organization_id,
       domain_name,
+      page,
+      pageSize,
     );
     // Export is already domain-scoped via the URL param, so the backend
     // doesn't repeat domain_name on each row - but IMPORT_FIELD_MAPPINGS

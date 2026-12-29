@@ -98,7 +98,11 @@ export const exportToExcel = async (config) => {
           totalPages,
         });
 
-        hasMoreData = currentPage < totalPages;
+        // Some endpoints send no total: keep going until a page isn't full.
+        hasMoreData =
+          totalPages === null
+            ? pageData.length >= pageSize
+            : currentPage < totalPages;
         currentPage++;
 
         if (hasMoreData) {
@@ -107,18 +111,10 @@ export const exportToExcel = async (config) => {
       } catch (pageError) {
         console.error(`Error fetching page ${currentPage}:`, pageError);
 
-        if (currentPage === 1) {
-          throw pageError;
-        }
-
-        onProgress?.({
-          status: "warning",
-          message: `Warning: Failed to fetch page ${currentPage}. Continuing with available data...`,
-          currentPage,
-          totalFetched,
-        });
-
-        hasMoreData = false;
+        // Never save a file with rows missing from the middle or the end.
+        throw new Error(
+          `Export stopped at page ${currentPage}, no file was saved: ${pageError.message}`,
+        );
       }
     }
 
@@ -250,7 +246,11 @@ export const exportToCSV = async (config) => {
           totalPages,
         });
 
-        hasMoreData = currentPage < totalPages;
+        // Some endpoints send no total: keep going until a page isn't full.
+        hasMoreData =
+          totalPages === null
+            ? pageData.length >= pageSize
+            : currentPage < totalPages;
         currentPage++;
 
         if (hasMoreData) {
@@ -259,18 +259,10 @@ export const exportToCSV = async (config) => {
       } catch (pageError) {
         console.error(`Error fetching page ${currentPage}:`, pageError);
 
-        if (currentPage === 1) {
-          throw pageError;
-        }
-
-        onProgress?.({
-          status: "warning",
-          message: `Warning: Failed to fetch page ${currentPage}. Continuing with available data...`,
-          currentPage,
-          totalFetched,
-        });
-
-        hasMoreData = false;
+        // Never save a file with rows missing from the middle or the end.
+        throw new Error(
+          `Export stopped at page ${currentPage}, no file was saved: ${pageError.message}`,
+        );
       }
     }
 
@@ -413,11 +405,13 @@ const extractDataFromResponse = (response, dataPath) => {
   return [];
 };
 
+/** Total number of pages, or null when the response does not say. */
 const extractTotalPages = (response, pageSize = 100) => {
-  if (!response) return 1;
+  if (!response) return null;
 
   if (response.data?.total_pages) return response.data.total_pages;
   if (response.total_pages) return response.total_pages;
+  if (response.domains?.total_pages) return response.domains.total_pages;
   if (response.data?.totalPages) return response.data.totalPages;
   if (response.totalPages) return response.totalPages;
 
@@ -426,7 +420,7 @@ const extractTotalPages = (response, pageSize = 100) => {
     return Math.ceil(totalCount / pageSize);
   }
 
-  return 1;
+  return null;
 };
 
 const getNestedValue = (obj, path) => {

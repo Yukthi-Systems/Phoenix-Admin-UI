@@ -217,7 +217,7 @@ const BulkImportModal = ({
       const result = await verifyImportFile(
         selectedFile,
         effectiveFieldMapping,
-        { uniqueKeys },
+        { uniqueKeys, requireAllColumns: isEditMode },
         (progressData) => {
           if (processAbortController.current?.signal.aborted) {
             throw new Error("Operation cancelled");

@@ -252,25 +252,6 @@ export const IMPORT_FIELD_MAPPINGS = {
       sampleValue2: "Privacy policy content here.",
     },
     {
-      key: "activate",
-      header: "Status",
-      csvHeader: "Status",
-      type: "boolean",
-      required: false,
-      width: 12,
-      defaultValue: true,
-      sampleValue: "Active",
-      sampleValue2: "Inactive",
-      transform: (value) => {
-        const normalizedValue = String(value).toLowerCase();
-        return (
-          normalizedValue === "active" ||
-          normalizedValue === "true" ||
-          normalizedValue === "1"
-        );
-      },
-    },
-    {
       key: "details.description",
       header: "Description",
       csvHeader: "Description",
@@ -559,6 +540,28 @@ export const IMPORT_FIELD_MAPPINGS = {
       sampleValue: "",
       sampleValue2: "",
       validate: validateOptionalUUID("Disclaimer ID"),
+    },
+    // Edit only: a domain update replaces these too, so leaving them out
+    // would detach the domain's policies.
+    {
+      key: "filter_policy_id",
+      header: "Filter Policy ID",
+      csvHeader: "Filter Policy ID",
+      type: "string",
+      required: false,
+      editOnly: true,
+      width: 20,
+      validate: validateOptionalUUID("Filter Policy ID"),
+    },
+    {
+      key: "attachment_policy_id",
+      header: "Attachment Policy ID",
+      csvHeader: "Attachment Policy ID",
+      type: "string",
+      required: false,
+      editOnly: true,
+      width: 20,
+      validate: validateOptionalUUID("Attachment Policy ID"),
     },
 
     {
@@ -954,7 +957,9 @@ export const IMPORT_FIELD_MAPPINGS = {
       header: "Spam Policy Description",
       csvHeader: "Spam Policy Description",
       type: "string",
-      required: true,
+      // Optional in the domain forms too, and often blank in exports
+      required: false,
+      alwaysSend: true,
       width: 35,
       sampleValue: "Standard spam filtering policy for domain",
       sampleValue2: "Aggressive spam filtering for sensitive domains",
@@ -1379,6 +1384,8 @@ export const IMPORT_FIELD_MAPPINGS = {
       header: "Enable Mailbox",
       csvHeader: "Enable Mailbox",
       type: "boolean",
+      // Bulk edit doesn't change services, and exports don't have this column
+      createOnly: true,
       required: false,
       width: 15,
       defaultValue: false,
@@ -1427,6 +1434,8 @@ export const IMPORT_FIELD_MAPPINGS = {
       header: "Enable Chat",
       csvHeader: "Enable Chat",
       type: "boolean",
+      // Bulk edit doesn't change services, and exports don't have this column
+      createOnly: true,
       required: false,
       width: 15,
       defaultValue: false,
@@ -1454,6 +1463,8 @@ export const IMPORT_FIELD_MAPPINGS = {
       header: "Enable Files",
       csvHeader: "Enable Files",
       type: "boolean",
+      // Bulk edit doesn't change services, and exports don't have this column
+      createOnly: true,
       required: false,
       width: 15,
       defaultValue: false,
@@ -1669,6 +1680,44 @@ export const IMPORT_FIELD_MAPPINGS = {
       // never empty (CreateServerForm.is_on_prem is a required bool).
       validate: (value) => value === true,
     },
+    // Both required by the backend. Same dependency as the server form: a
+    // mailbox server needs monitoring, accepting mailboxes needs a mailbox server.
+    {
+      key: "is_mailbox_server",
+      header: "Mailbox Server",
+      csvHeader: "Mailbox Server",
+      type: "boolean",
+      required: false,
+      alwaysSend: true,
+      width: 15,
+      defaultValue: false,
+      sampleValue: "Yes",
+      sampleValue2: "No",
+      validate: (value, item) => {
+        if (value && item && !item.is_monitoring) {
+          throw new Error("Monitoring must be enabled for a mailbox server");
+        }
+        return value;
+      },
+    },
+    {
+      key: "is_accepting_new_mailboxes",
+      header: "Accepting New Mailboxes",
+      csvHeader: "Accepting New Mailboxes",
+      type: "boolean",
+      required: false,
+      alwaysSend: true,
+      width: 20,
+      defaultValue: false,
+      sampleValue: "Yes",
+      sampleValue2: "No",
+      validate: (value, item) => {
+        if (value && item && !item.is_mailbox_server) {
+          throw new Error("Only a mailbox server can accept new mailboxes");
+        }
+        return value;
+      },
+    },
     {
       key: "server_info.description",
       header: "Description",
@@ -1698,6 +1747,16 @@ export const IMPORT_FIELD_MAPPINGS = {
         }
         return value;
       },
+    },
+    {
+      key: "server_info.ipv6",
+      header: "IPv6 Address",
+      csvHeader: "IPv6 Address",
+      type: "string",
+      required: false,
+      width: 25,
+      sampleValue: "fe80::1",
+      sampleValue2: "fe80::2",
     },
     {
       key: "server_info.location",
@@ -2949,8 +3008,8 @@ export const IMPORT_FIELD_MAPPINGS = {
     },
     {
       key: "forward_to_emails",
-      header: "Forward to emails",
-      csvHeader: "Forward to emails",
+      header: "Forward To Emails",
+      csvHeader: "Forward To Emails",
       type: "array",
       required: false,
       width: 50,
@@ -3277,6 +3336,7 @@ export const IMPORT_FIELD_MAPPINGS = {
       required: false,
       width: 15,
       defaultValue: 0,
+      valueAliases: { "no limit": 0 },
       sampleValue: 25,
       sampleValue2: 50,
       transform: (value) => {
@@ -3639,6 +3699,7 @@ export const IMPORT_FIELD_MAPPINGS = {
       required: true,
       width: 22,
       description: "Use -1 for unlimited",
+      valueAliases: { unlimited: -1 },
       sampleValue: 10,
       sampleValue2: -1,
       validate: (value) => {
@@ -3836,7 +3897,7 @@ export const IMPORT_FIELD_MAPPINGS = {
       required: false,
       width: 30,
       sampleValue: "jane.doe@acmecorp.com",
-      sampleValue2: "",
+      sampleValue2: "john.smith@globex.com",
       validate: (value) => {
         if (!value) return value;
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {

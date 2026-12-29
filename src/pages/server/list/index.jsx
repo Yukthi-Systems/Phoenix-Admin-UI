@@ -73,7 +73,7 @@ import EditModelBox from "@/components/common/EditModelBox";
 import { useUrlParam } from "@/hooks/useUrlParam";
 import SearchBar from "@/components/shared/SearchBar";
 import { useTablePagination } from "@/hooks/useTablePagination";
-import { getServers } from "@/api/servers";
+import { getServer, getServers } from "@/api/servers";
 
 const ListServers = () => {
   const navigate = useNavigate();
@@ -151,7 +151,23 @@ const ListServers = () => {
   } = useBulkEdit("servers", handleBulkEditServer, "server_id");
 
   const fetchServersForExport = async ({ page, pageSize }) => {
-    return await getServers(page, pageSize);
+    const response = await getServers(page, pageSize);
+    // The list lacks fields the import needs (server info, SMTP port, storage
+    // path), so add each server's details.
+    const servers = await Promise.all(
+      (response?.servers || []).map(async (server) => {
+        try {
+          return { ...server, ...(await getServer(server.server_id)) };
+        } catch (err) {
+          console.error(
+            `Failed to fetch details for server "${server.host_name}" during export`,
+            err,
+          );
+          return server;
+        }
+      }),
+    );
+    return { ...response, servers };
   };
 
   const {

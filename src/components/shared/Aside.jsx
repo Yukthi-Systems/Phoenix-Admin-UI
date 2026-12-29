@@ -276,8 +276,8 @@ export const navItems = [
         permissionValue: "policy:general:view",
       },
       {
-        name: "Filters",
-        icon: <Filter size={16} />,
+        name: "Filters (blacklist/whitelist)",
+        icon: <Filter size={16} className="shrink-0" />,
         link: "/policies/filters",
         hasPermission: true,
         serviceName: SERVICE_KEYS.EMAIL,

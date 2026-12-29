@@ -83,9 +83,9 @@ function CRMPO() {
   const fetchCRMPOForExport = async ({
     organization_id,
     page,
-    limit = 100,
+    pageSize,
   }) => {
-    return await exportCRMPO(organization_id, page, limit);
+    return await exportCRMPO(organization_id, page, pageSize);
   };
 
   const {

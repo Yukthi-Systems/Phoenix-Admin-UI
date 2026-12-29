@@ -65,11 +65,53 @@ const readImportFile = async (file) => {
   throw new Error("Unsupported file format. Please use CSV or Excel files.");
 };
 
+/** Column names compare without case, extra spaces or the required "*". */
+const normalizeHeader = (header) =>
+  String(header ?? "")
+    .replace(/\s*\*\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** The row's value for a mapped field; undefined when the file has no such column. */
+const getRowValue = (row, field) => {
+  if (!row) return undefined;
+  const names = [field.csvHeader, field.header].filter(Boolean);
+  const exact = names.find((name) => row[name] !== undefined);
+  if (exact) return row[exact];
+  const wanted = names.map(normalizeHeader);
+  const column = Object.keys(row).find((key) =>
+    wanted.includes(normalizeHeader(key)),
+  );
+  return column === undefined ? undefined : row[column];
+};
+
+/**
+ * Stop early, naming the columns, when the file lacks ones it must have.
+ * Bulk edit needs every column: updates replace the whole record, so an
+ * absent column would silently clear that setting on every row.
+ */
+const assertColumnsPresent = (rawData, fieldMapping, requireAllColumns) => {
+  if (rawData.length === 0) return;
+  const missing = fieldMapping
+    .filter((field) => requireAllColumns || field.required)
+    .filter((field) => getRowValue(rawData[0], field) === undefined)
+    .map((field) => field.csvHeader || field.header);
+  if (missing.length === 0) return;
+
+  throw new Error(
+    `Missing column${missing.length > 1 ? "s" : ""}: ${missing.join(", ")}. ${
+      requireAllColumns
+        ? "Export the data again and edit that file without removing or renaming columns."
+        : "Add what is missing, or start from the sample file."
+    }`,
+  );
+};
 
 export const verifyImportFile = async (
   file,
   fieldMapping,
-  { uniqueKeys = [] } = {},
+  { uniqueKeys = [], requireAllColumns = false } = {},
   onProgress,
   signal,
 ) => {
@@ -79,6 +121,7 @@ export const verifyImportFile = async (
 
   onProgress?.({ status: "validation", message: "Verifying rows..." });
   if (signal?.aborted) throw new Error("Operation cancelled");
+  assertColumnsPresent(rawData, fieldMapping, requireAllColumns);
   return verifyImportRows(rawData, fieldMapping, uniqueKeys);
 };
 
@@ -122,16 +165,11 @@ const verifyImportRows = (rawData, fieldMapping, uniqueKeys = []) => {
   return { total: rawData.length, valid, invalid };
 };
 
-
 export const toSkippedResults = (invalidRows, fieldMapping) =>
   invalidRows.map((entry) => {
     const item = {};
     fieldMapping.forEach((field) => {
-      const header = field.csvHeader || field.header;
-      const value =
-        entry.raw?.[header] ??
-        entry.raw?.[`${header}*`] ??
-        entry.raw?.[`${header} *`];
+      const value = getRowValue(entry.raw, field);
       if (value !== undefined && value !== "") {
         setNestedValue(item, field.key, value);
       }
@@ -142,7 +180,6 @@ export const toSkippedResults = (invalidRows, fieldMapping) =>
       index: entry.rowNumber - 1,
     };
   });
-
 
 export const downloadVerificationReport = (
   invalidRows,
@@ -159,11 +196,7 @@ export const downloadVerificationReport = (
     };
     safeFields.forEach((field) => {
       const header = field.csvHeader || field.header;
-      const value =
-        entry.raw?.[header] ??
-        entry.raw?.[`${header}*`] ??
-        entry.raw?.[`${header} *`] ??
-        "";
+      const value = getRowValue(entry.raw, field) ?? "";
       row[header] = formatFieldValue(value);
     });
     return row;
@@ -179,8 +212,12 @@ const parseCSVFile = (file) => {
     Papa.parse(file, {
       header: true,
       skipEmptyLines: true,
-      dynamicTyping: true,
+      // Keep cells as text: guessing types turns an ID like "00123" into 123.
+      // Each field's own type does the conversion (transformFieldValue).
+      dynamicTyping: false,
       transformHeader: (header) => header.trim(),
+      // Undo the quote our CSV export puts before = + - @ (escapeCsvValue).
+      transform: (value) => (/^'[=+\-@]/.test(value) ? value.slice(1) : value),
       complete: (results) => {
         // A one-column file (e.g. just "Email") has no delimiter to detect;
         // Papa reports that but falls back to "," which is right for it.
@@ -199,7 +236,6 @@ const parseCSVFile = (file) => {
     });
   });
 };
-
 
 const extractCellValue = (cellValue) => {
   if (!cellValue || typeof cellValue !== "object") return cellValue;
@@ -311,22 +347,7 @@ const transformImportRow = (row, fieldMapping, index) => {
   const rowErrors = [];
 
   fieldMapping.forEach((field) => {
-    const csvHeader = field.csvHeader || field.header;
-    const header = field.header;
-    const value =
-      row[csvHeader] !== undefined
-        ? row[csvHeader]
-        : row[csvHeader + "*"] !== undefined
-          ? row[csvHeader + "*"]
-          : row[csvHeader + " *"] !== undefined
-            ? row[csvHeader + " *"]
-            : row[header] !== undefined
-              ? row[header]
-              : row[header + "*"] !== undefined
-                ? row[header + "*"]
-                : row[header + " *"] !== undefined
-                  ? row[header + " *"]
-                  : undefined;
+    const value = getRowValue(row, field);
 
     try {
       // Apply transformation first
@@ -398,8 +419,13 @@ const transformFieldValue = (value, field, rowNumber) => {
     if (field.required) {
       throw new Error(`${field.csvHeader || field.header} is required`);
     }
-    return field.defaultValue || (field.type === "array" ? [] : "");
+    // ?? not ||: false and 0 are real defaults the backend needs sent.
+    return field.defaultValue ?? (field.type === "array" ? [] : "");
   }
+
+  // Labels the export writes in place of a number, e.g. "No Limit" -> 0
+  const alias = field.valueAliases?.[String(value).trim().toLowerCase()];
+  if (alias !== undefined) value = alias;
 
   // Apply type-specific transformations
   switch (field.type) {
@@ -416,8 +442,9 @@ const transformFieldValue = (value, field, rowNumber) => {
     case "boolean":
       if (typeof value === "boolean") return value;
       const str = String(value).toLowerCase().trim();
-      if (["true", "1", "yes", "active"].includes(str)) return true;
-      if (["false", "0", "no", "inactive"].includes(str)) return false;
+      if (["true", "1", "yes", "active", "enabled"].includes(str)) return true;
+      if (["false", "0", "no", "inactive", "disabled"].includes(str))
+        return false;
       throw new Error(`Invalid boolean value: ${value}`);
 
     case "date":
@@ -427,13 +454,19 @@ const transformFieldValue = (value, field, rowNumber) => {
       }
       return date.toISOString();
 
-    case "select":
-      if (field.options && !field.options.some((opt) => opt.value === value)) {
+    case "select": {
+      if (!field.options) return value;
+      const wanted = String(value).trim().toLowerCase();
+      const option = field.options.find(
+        (opt) => String(opt.value).toLowerCase() === wanted,
+      );
+      if (!option) {
         throw new Error(
           `Invalid option: ${value}. Valid options: ${field.options.map((o) => o.value).join(", ")}`,
         );
       }
-      return value;
+      return option.value;
+    }
 
     case "array":
       // Handle array transformation
@@ -646,10 +679,10 @@ export const generateSampleFile = async (
 
   // Create sample data rows
   const row1 = fieldMapping.map(
-    (field) => field.sampleValue || getDefaultSampleValue(field),
+    (field) => field.sampleValue ?? getDefaultSampleValue(field),
   );
   const row2 = fieldMapping.map(
-    (field) => field.sampleValue2 || getDefaultSampleValue(field, true),
+    (field) => field.sampleValue2 ?? getDefaultSampleValue(field, true),
   );
 
   if (format === "csv") {
@@ -888,7 +921,9 @@ const transformDomainForAPI = (transformedRow, organizationId) => {
 
   apiData.organization_id = organizationId;
   apiData.domain_name = apiData.domain_name.toLowerCase();
+  // Policies belong to an existing domain, so a new one can't have any yet
   apiData.filter_policy_id = null;
+  apiData.attachment_policy_id = null;
   apiData.max_password_age_properties = {
     enable_max_password_age: apiData.enable_max_password_age || false,
   };
@@ -958,22 +993,7 @@ const validateAndTransformDataForDomains = (
     const rowErrors = [];
 
     fieldMapping.forEach((field) => {
-      const csvHeader = field.csvHeader || field.header;
-      const header = field.header;
-      const value =
-        row[csvHeader] !== undefined
-          ? row[csvHeader]
-          : row[csvHeader + "*"] !== undefined
-            ? row[csvHeader + "*"]
-            : row[csvHeader + " *"] !== undefined
-              ? row[csvHeader + " *"]
-              : row[header] !== undefined
-                ? row[header]
-                : row[header + "*"] !== undefined
-                  ? row[header + "*"]
-                  : row[header + " *"] !== undefined
-                    ? row[header + " *"]
-                    : undefined;
+      const value = getRowValue(row, field);
 
       try {
         // Apply transformation first

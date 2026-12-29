@@ -133,11 +133,10 @@ export const FIELD_MAPPINGS = {
       width: 30,
     },
     {
-      key: "is_active",
-      header: "Status",
-      type: "boolean",
-      width: 12,
-      transform: (value) => (value ? "Active" : "Inactive"),
+      key: "info.address",
+      header: "Address",
+      type: "string",
+      width: 30,
     },
     {
       key: "created_at",
@@ -161,29 +160,42 @@ export const FIELD_MAPPINGS = {
       width: 25,
     },
     {
-      key: "department_details.description",
+      key: "details.description",
       header: "Description",
       type: "string",
       width: 40,
     },
     {
-      key: "department_details.address",
+      key: "details.address",
       header: "Address",
       type: "string",
       width: 30,
     },
     {
-      key: "department_details.notes",
+      key: "details.notes",
       header: "Notes",
       type: "string",
       width: 30,
     },
     {
-      key: "department_details.authorized_persons",
+      key: "details.authorized_persons",
       header: "Authorized Persons",
       type: "string",
-      width: 30,
-      transform: (value) => (Array.isArray(value) ? value.join(", ") : ""),
+      width: 50,
+      // "Name <email> [phone]; ..." - the format the import parses
+      transform: (value) =>
+        (Array.isArray(value) ? value : [])
+          .map((person) =>
+            [
+              person?.name,
+              person?.email && `<${person.email}>`,
+              person?.phone && `[${person.phone}]`,
+            ]
+              .filter(Boolean)
+              .join(" "),
+          )
+          .filter(Boolean)
+          .join("; "),
     },
     {
       key: "created_at",
@@ -240,6 +252,18 @@ export const FIELD_MAPPINGS = {
     {
       key: "disclaimer_id",
       header: "Disclaimer ID",
+      type: "string",
+      width: 20,
+    },
+    {
+      key: "filter_policy_id",
+      header: "Filter Policy ID",
+      type: "string",
+      width: 20,
+    },
+    {
+      key: "attachment_policy_id",
+      header: "Attachment Policy ID",
       type: "string",
       width: 20,
     },
@@ -421,6 +445,8 @@ export const FIELD_MAPPINGS = {
     },
   ],
 
+  // Details beyond the list response come from fetchServersForExport in
+  // server/list/index.jsx. Headers match IMPORT_FIELD_MAPPINGS.servers.
   servers: [
     {
       key: "server_id",
@@ -436,13 +462,13 @@ export const FIELD_MAPPINGS = {
     },
     {
       key: "quota_allocated",
-      header: "Quota Allocated",
+      header: "Quota Allocated (GB)",
       type: "number",
       width: 15,
     },
     {
       key: "quota_utilized",
-      header: "Quota Utilized",
+      header: "Quota Utilized (GB)",
       type: "number",
       width: 15,
     },
@@ -452,6 +478,76 @@ export const FIELD_MAPPINGS = {
       type: "boolean",
       width: 12,
       transform: (value) => (value ? "Active" : "Inactive"),
+    },
+    {
+      key: "is_monitoring",
+      header: "Monitoring",
+      type: "string",
+      width: 12,
+      transform: (value) => (value ? "Enabled" : "Disabled"),
+    },
+    {
+      key: "is_on_prem",
+      header: "On-Prem",
+      type: "string",
+      width: 12,
+      transform: (value) => (value ? "Yes" : "No"),
+    },
+    {
+      key: "is_mailbox_server",
+      header: "Mailbox Server",
+      type: "string",
+      width: 15,
+      transform: (value) => (value ? "Yes" : "No"),
+    },
+    {
+      key: "is_accepting_new_mailboxes",
+      header: "Accepting New Mailboxes",
+      type: "string",
+      width: 20,
+      transform: (value) => (value ? "Yes" : "No"),
+    },
+    {
+      key: "server_info.description",
+      header: "Description",
+      type: "string",
+      width: 30,
+    },
+    {
+      key: "server_info.ipv4",
+      header: "IPv4 Address",
+      type: "string",
+      width: 20,
+    },
+    {
+      key: "server_info.ipv6",
+      header: "IPv6 Address",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "server_info.location",
+      header: "Location",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "server_info.os",
+      header: "Operating System",
+      type: "string",
+      width: 20,
+    },
+    {
+      key: "smtp_port",
+      header: "SMTP Port",
+      type: "number",
+      width: 12,
+    },
+    {
+      key: "storage_path",
+      header: "Storage Path",
+      type: "string",
+      width: 25,
     },
     {
       key: "created_at",
@@ -506,14 +602,14 @@ export const FIELD_MAPPINGS = {
     },
     {
       key: "email_service_enabled",
-      header: "Email Service",
+      header: "Email Service Enabled",
       type: "boolean",
       width: 12,
       transform: (value) => (value ? "Yes" : "No"),
     },
     {
       key: "chat_service_enabled",
-      header: "Chat Service",
+      header: "Chat Service Enabled",
       type: "boolean",
       width: 12,
       transform: (value) => (value ? "Yes" : "No"),
@@ -534,28 +630,124 @@ export const FIELD_MAPPINGS = {
     },
     {
       key: "quota_allocated",
-      header: "Quota Allocated (GB)",
+      header: "Allocated Quota (GB)",
       type: "number",
       width: 15,
     },
     {
       key: "quota_utilized",
-      header: "Quota Utilized (GB)",
+      header: "Utilized Quota (GB)",
       type: "number",
       width: 15,
     },
     {
       key: "allocated_email_identities",
-      header: "Allocated Identities",
+      header: "Allocated Email Identities",
       type: "number",
       width: 15,
       transform: (value) => (value === -1 ? "Unlimited" : value),
     },
     {
       key: "utilized_email_identities",
-      header: "Utilized Identities",
+      header: "Utilized Email Identities",
       type: "number",
       width: 15,
+    },
+    {
+      key: "details.type",
+      header: "Organization Type",
+      type: "string",
+      width: 18,
+    },
+    {
+      key: "details.description",
+      header: "Description",
+      type: "string",
+      width: 30,
+    },
+    {
+      key: "details.website",
+      header: "Website",
+      type: "string",
+      width: 30,
+    },
+    {
+      key: "details.gst_number",
+      header: "GST Number",
+      type: "string",
+      width: 20,
+    },
+    {
+      key: "primary_branch.name",
+      header: "Branch Name",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_branch.address_one",
+      header: "Branch Address Line 1",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_branch.address_two",
+      header: "Branch Address Line 2",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_branch.city",
+      header: "Branch City",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_branch.state",
+      header: "Branch State",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_branch.country",
+      header: "Branch Country",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_branch.pincode",
+      header: "Branch Pincode",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_contact.name",
+      header: "Contact Name",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_contact.email",
+      header: "Contact Email",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_contact.phone",
+      header: "Contact Phone",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_contact.type",
+      header: "Contact Type",
+      type: "string",
+      width: 25,
+    },
+    {
+      key: "primary_contact.notes",
+      header: "Contact Notes",
+      type: "string",
+      width: 25,
     },
   ],
 
@@ -681,6 +873,20 @@ export const FIELD_MAPPINGS = {
     {
       key: "block_all_outgoing_emails",
       header: "Block All Outgoing Emails",
+      type: "boolean",
+      width: 20,
+      transform: (value) => (value ? "Yes" : "No"),
+    },
+    {
+      key: "block_all_incoming_domains",
+      header: "Block All Incoming Domains",
+      type: "boolean",
+      width: 20,
+      transform: (value) => (value ? "Yes" : "No"),
+    },
+    {
+      key: "block_all_outgoing_domains",
+      header: "Block All Outgoing Domains",
       type: "boolean",
       width: 20,
       transform: (value) => (value ? "Yes" : "No"),
@@ -959,14 +1165,14 @@ export const FIELD_MAPPINGS = {
       transform: (value) => (value ? "Active" : "Inactive"),
     },
     {
-      key: "geo_restrictions",
+      key: "geo_restriction",
       header: "Geo Restrictions (Country Codes)",
       type: "string",
       width: 30,
       transform: (value) => (Array.isArray(value) ? value.join(", ") : ""),
     },
     {
-      key: "ip_restrictions",
+      key: "ip_restriction",
       header: "IP Restrictions",
       type: "string",
       width: 30,
@@ -1079,7 +1285,11 @@ export const FIELD_MAPPINGS = {
   // normalizeMailFlowLog before export, so list fields are arrays of strings
   // and meta_data is an object. Timestamps are exported in UTC.
   email_flow_logs: [
-    { header: "Email Time (UTC)", key: "email_timestamp", transform: toUtcText },
+    {
+      header: "Email Time (UTC)",
+      key: "email_timestamp",
+      transform: toUtcText,
+    },
     { header: "Log Time (UTC)", key: "log_timestamp", transform: toUtcText },
     { header: "EUID", key: "euid" },
     { header: "Type", key: "type" },
@@ -1089,18 +1299,42 @@ export const FIELD_MAPPINGS = {
     { header: "To", key: "to_email_ids", transform: joinList },
     { header: "Domains", key: "email_domains", transform: joinList },
     { header: "Subject", key: "subject" },
-    { header: "Spam Score", key: "meta_data.spam_score", transform: toCellText },
-    { header: "Debug Message", key: "meta_data.debug_info.message", transform: toCellText },
-    { header: "SPF Result", key: "meta_data.debug_info.spf_result", transform: toCellText },
+    {
+      header: "Spam Score",
+      key: "meta_data.spam_score",
+      transform: toCellText,
+    },
+    {
+      header: "Debug Message",
+      key: "meta_data.debug_info.message",
+      transform: toCellText,
+    },
+    {
+      header: "SPF Result",
+      key: "meta_data.debug_info.spf_result",
+      transform: toCellText,
+    },
     { header: "Metadata (JSON)", key: "meta_data", transform: toCellText },
   ],
 
+  // Headers match IMPORT_FIELD_MAPPINGS.imap_sync_jobs. The password is never
+  // returned by the API; its blank column is there to be filled in.
   imap_sync: [
     { header: "Job ID", key: "job_id" },
-    { header: "Source Account", key: "from_email" },
-    { header: "Source Server", key: "from_imap_server" },
-    { header: "Source Port", key: "from_imap_port" },
-    { header: "Destination Account", key: "to_email" },
+    { header: "Source Username", key: "from_email" },
+    { header: "Source Password", key: "source_password" },
+    { header: "IMAP Server", key: "from_imap_server" },
+    { header: "IMAP Port", key: "from_imap_port" },
+    {
+      header: "Dest. Prefix",
+      key: "to_email",
+      transform: (value) => (value || "").split("@")[0],
+    },
+    {
+      header: "Dest. Domain",
+      key: "to_email",
+      transform: (value) => (value || "").split("@")[1] || "",
+    },
     { header: "Status", key: "sync_status" },
     { header: "Created Date", key: "created_at" },
     { header: "Last Updated", key: "updated_at" },
