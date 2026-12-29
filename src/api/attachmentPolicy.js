@@ -36,7 +36,7 @@ export const getAttachmentPolicyList = async (
   page_size = 10,
 ) => {
   const method = "GET";
-  const url = `${API_URL}/policy/attachments/list/${organization_id}?domain_name=${domain_name}&page=${page}&limit=${page_size}&query=${encodeURIComponent(query)}`;
+  const url = `${API_URL}/policy/attachments/list/${organization_id}?domain_name=${domain_name}&page=${page}&page_size=${page_size}&query=${encodeURIComponent(query)}`;
 
   try {
     const res = await axios({

@@ -160,7 +160,7 @@ export function AttachmentPolicyInfiniteSelectField({
     setLoading(true);
     try {
       const queryParam = query ? encodeURIComponent(query) : "";
-      const apiUrl = `${API_URL}/policy/attachments/list/${organizationId}?domain_name=${domainName}&page=${pageNum}&limit=100&query=${queryParam}`;
+      const apiUrl = `${API_URL}/policy/attachments/list/${organizationId}?domain_name=${domainName}&page=${pageNum}&page_size=100&query=${queryParam}`;
 
       const response = await axios.get(apiUrl, {
         timeout: 5000,

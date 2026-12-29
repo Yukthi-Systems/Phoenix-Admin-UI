@@ -36,7 +36,7 @@ export const getFiltersPolicy = async (
   query = "",
 ) => {
   const method = "GET";
-  const url = `${API_URL}/policy/filters/list/${org_id}/${domain_name}?page=${page}&limit=${pageSize}&query=${encodeURIComponent(query)}`;
+  const url = `${API_URL}/policy/filters/list/${org_id}/${domain_name}?page=${page}&page_size=${pageSize}&query=${encodeURIComponent(query)}`;
 
   try {
     const res = await axios({
@@ -254,7 +254,7 @@ export const exportFiltersPolicy = async (
   pageSize,
 ) => {
   const method = "GET";
-  const url = `${API_URL}/policy/filters/export/${org_id}/${domain_name}?page=${page}&limit=${pageSize}`;
+  const url = `${API_URL}/policy/filters/export/${org_id}/${domain_name}?page=${page}&page_size=${pageSize}`;
 
   try {
     const res = await axios({
