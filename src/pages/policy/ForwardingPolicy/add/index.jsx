@@ -31,6 +31,10 @@ import PolicyInformationStep from "./stepper/PolicyInfoStep";
 import MailInfoStep from "./stepper/MailInfoStep";
 import PreviewStep from "./stepper/PreviewStep";
 import AccessDenied from "@/components/common/AccessDenied";
+import PolicyAssignStep, {
+  PolicyAssignSummary,
+} from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -43,6 +47,12 @@ const STEPS = [
     id: "additional",
     label: "Additional",
     description: "Additional",
+    fields: [],
+  },
+  {
+    id: "assign",
+    label: "Assign",
+    description: "Mailboxes (optional)",
     fields: [],
   },
   {
@@ -63,7 +73,13 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <MailInfoStep {...props} />,
-  3: (props) => <PreviewStep {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
+  4: (props) => (
+    <>
+      <PreviewStep {...props} />
+      <PolicyAssignSummary assignment={props.assignment} />
+    </>
+  ),
 };
 
 function AddForwardingPolicy() {
@@ -72,6 +88,7 @@ function AddForwardingPolicy() {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("forwarding");
   const [forwardToEmails, setForwardToEmails] = useState([]);
   const [fromEmails, setFromEmails] = useState([]);
   const [subjectContains, setSubjectContains] = useState([]);
@@ -155,7 +172,7 @@ function AddForwardingPolicy() {
     await handleStepNavigation(stepNumber);
   };
 
-  const onSubmit = (formData) => {
+  const onSubmit = async (formData) => {
     if (!validateMembers()) return;
     const data = {
       ...formData,
@@ -164,11 +181,15 @@ function AddForwardingPolicy() {
       from_emails: fromEmails,
       subject_contains: subjectContains,
     };
+    const created = { domain_name, policy_name: data.policy_name };
+    if (!(await assignment.prepareCreate(created))) return;
+
     mutate(
       { org_id: organization_id, data },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "Forwarding Policy created successfully");
+          await assignment.linkCreated(created);
           navigate(-1);
         },
         onError: (error) => {
@@ -198,6 +219,7 @@ function AddForwardingPolicy() {
     watch,
     domain_name,
     formData: getValues(),
+    assignment,
     forwardToEmails,
     setForwardToEmails,
     fromEmails,
@@ -222,7 +244,7 @@ function AddForwardingPolicy() {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Create Forwarding Policy"
       showRequiredNote={true}
       allowStepNavigation={true}

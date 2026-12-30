@@ -36,6 +36,8 @@ import { restrictionPolicyValidationSchema } from "../add/validationSchema";
 import DataFetchError from "@/components/common/DataFechError";
 import DataLoading from "@/components/common/DataLoading";
 import DataErrorWithReload from "@/components/common/DataErrorWithReload";
+import PolicyAssignStep from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -48,6 +50,12 @@ const STEPS = [
     id: "restrictions",
     label: "Restrictions",
     description: "Geo & IP",
+    fields: [],
+  },
+  {
+    id: "assign",
+    label: "Assign",
+    description: "Identities (optional)",
     fields: [],
   },
 ];
@@ -63,6 +71,7 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <GeoIPRestrictions {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
 };
 
 const EditRestrictionPolicy = () => {
@@ -71,6 +80,7 @@ const EditRestrictionPolicy = () => {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("restriction");
   const [geoList, setGeoList] = useState([]);
   const [ipList, setIpList] = useState([]);
 
@@ -160,8 +170,9 @@ const EditRestrictionPolicy = () => {
     mutate(
       { org_id: organization_id, data, policy_id: policy_restrictions_id },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "Restriction Policy edited successfully");
+          await assignment.link(policy_restrictions_id);
           navigate(
             `/policies/restrictions/${encodeURIComponent(policy_restrictions_id)}`,
           );
@@ -209,6 +220,7 @@ const EditRestrictionPolicy = () => {
     watch,
     domain_name: data?.domain_name || "",
     formData: getValues(),
+    assignment,
     geoList,
     setGeoList,
     ipList,
@@ -230,7 +242,7 @@ const EditRestrictionPolicy = () => {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Update Restrictions Policy"
       showRequiredNote={true}
       allowStepNavigation={true}

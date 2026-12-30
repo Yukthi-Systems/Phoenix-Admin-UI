@@ -37,6 +37,8 @@ import DataFetchError from "@/components/common/DataFechError";
 import DataErrorWithReload from "@/components/common/DataErrorWithReload";
 import DataLoading from "@/components/common/DataLoading";
 import AccessDenied from "@/components/common/AccessDenied";
+import PolicyAssignStep from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -49,6 +51,12 @@ const STEPS = [
     id: "additional",
     label: "Additional",
     description: "Additional",
+    fields: [],
+  },
+  {
+    id: "assign",
+    label: "Assign",
+    description: "Mailboxes (optional)",
     fields: [],
   },
 ];
@@ -64,6 +72,7 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <MailInfoStep {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
 };
 
 function EditForwardingPolicy() {
@@ -72,6 +81,7 @@ function EditForwardingPolicy() {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("forwarding");
   const [forwardToEmails, setForwardToEmails] = useState([]);
   const [fromEmails, setFromEmails] = useState([]);
   const [subjectContains, setSubjectContains] = useState([]);
@@ -186,8 +196,9 @@ function EditForwardingPolicy() {
     mutate(
       { org_id: organization_id, data, policy_id: policy_forwarding_id },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "Forwarding Policy updated successfully");
+          await assignment.link(policy_forwarding_id);
           navigate(
             `/policies/forwarding/${encodeURIComponent(policy_forwarding_id)}`,
           );
@@ -235,6 +246,7 @@ function EditForwardingPolicy() {
     watch,
     domain_name: data?.domain_name || "",
     formData: getValues(),
+    assignment,
     forwardToEmails,
     setForwardToEmails,
     fromEmails,
@@ -258,7 +270,7 @@ function EditForwardingPolicy() {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Update Forwarding Policy"
       showRequiredNote={true}
       allowStepNavigation={true}

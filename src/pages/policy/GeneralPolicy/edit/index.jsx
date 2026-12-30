@@ -36,6 +36,8 @@ import DataErrorWithReload from "@/components/common/DataErrorWithReload";
 import StepperFormLayout from "@/components/layouts/FormLayout";
 import PolicyInformationStep from "./steps/PolicyInfoStep";
 import BlockingSettingsStep from "./steps/BlockingSettingStep";
+import PolicyAssignStep from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -56,6 +58,12 @@ const STEPS = [
       "outgoing_size_limit_mb",
     ],
   },
+  {
+    id: "assign",
+    label: "Assign",
+    description: "Mailboxes (optional)",
+    fields: [],
+  },
 ];
 
 // Helper: Get required fields for step
@@ -69,6 +77,7 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <BlockingSettingsStep {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
 };
 
 const EditGeneralPolicy = () => {
@@ -77,6 +86,7 @@ const EditGeneralPolicy = () => {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("general");
 
   const {
     data,
@@ -161,8 +171,9 @@ const EditGeneralPolicy = () => {
     mutate(
       { org_id: organization_id, policy_id: general_policy_id, data },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "General Policy updated successfully");
+          await assignment.link(general_policy_id);
           navigate(
             `/policies/general/${encodeURIComponent(general_policy_id)}`,
           );
@@ -230,6 +241,7 @@ const EditGeneralPolicy = () => {
     watch,
     domain_name: data?.domain_name,
     formData: getValues(),
+    assignment,
     // Exception lists
     incomingDomains,
     setIncomingDomains,
@@ -256,7 +268,7 @@ const EditGeneralPolicy = () => {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Update General Policy"
       showRequiredNote={true}
       allowStepNavigation={true}

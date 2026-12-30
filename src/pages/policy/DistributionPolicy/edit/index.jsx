@@ -36,6 +36,8 @@ import DataFetchError from "@/components/common/DataFechError";
 import DataLoading from "@/components/common/DataLoading";
 import DataErrorWithReload from "@/components/common/DataErrorWithReload";
 import AccessDenied from "@/components/common/AccessDenied";
+import PolicyAssignStep from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -48,6 +50,12 @@ const STEPS = [
     id: "additional",
     label: "Additional",
     description: "Additional",
+    fields: [],
+  },
+  {
+    id: "assign",
+    label: "Assign",
+    description: "Mailboxes (optional)",
     fields: [],
   },
 ];
@@ -63,6 +71,7 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <MailInfoStep {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
 };
 
 function EditDistributionPolicy() {
@@ -71,6 +80,7 @@ function EditDistributionPolicy() {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("distribution");
   const [externalList, setExternalList] = useState([]);
   const [internalList, setInternalList] = useState([]);
   const [specificEmails, setSpecificEmails] = useState([]);
@@ -176,8 +186,9 @@ function EditDistributionPolicy() {
     mutate(
       { org_id: organization_id, data, policy_id: policy_distribution_id },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "Distribution Policy Updated successfully");
+          await assignment.link(policy_distribution_id);
           navigate(
             `/policies/distribution/${encodeURIComponent(policy_distribution_id)}`,
           );
@@ -226,6 +237,7 @@ function EditDistributionPolicy() {
     watch,
     domain_name: data?.domain_name || "",
     formData: getValues(),
+    assignment,
     externalList,
     setExternalList,
     internalList,
@@ -249,7 +261,7 @@ function EditDistributionPolicy() {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Update Distribution Policy"
       showRequiredNote={true}
       allowStepNavigation={true}

@@ -301,7 +301,7 @@ const EditOrganization = () => {
 
     const cleanedBranches = Object.fromEntries(
       Object.entries(formData.details.branches || {}).filter(
-        ([_, branch]) => branch.name?.trim() || branch.address_one?.trim(),
+        ([_, branch]) => branch?.name?.trim() || branch?.address_one?.trim(),
       ),
     );
 

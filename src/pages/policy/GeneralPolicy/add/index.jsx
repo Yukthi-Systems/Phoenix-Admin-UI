@@ -31,6 +31,10 @@ import StepperFormLayout from "@/components/layouts/FormLayout";
 import PolicyInformationStep from "./steps/PolicyInfoStep";
 import BlockingSettingsStep from "./steps/BlockingStep";
 import PreviewStep from "./steps/PreviewStep";
+import PolicyAssignStep, {
+  PolicyAssignSummary,
+} from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -52,6 +56,12 @@ const STEPS = [
     ],
   },
   {
+    id: "assign",
+    label: "Assign",
+    description: "Mailboxes (optional)",
+    fields: [],
+  },
+  {
     id: "preview",
     label: "Preview",
     description: "Review details",
@@ -70,7 +80,13 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <BlockingSettingsStep {...props} />,
-  3: (props) => <PreviewStep {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
+  4: (props) => (
+    <>
+      <PreviewStep {...props} />
+      <PolicyAssignSummary assignment={props.assignment} />
+    </>
+  ),
 };
 
 const AddGeneralPolicy = () => {
@@ -79,6 +95,7 @@ const AddGeneralPolicy = () => {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("general");
 
   const [currentStep, setCurrentStep] = useState(1);
   const [completedSteps, setCompletedSteps] = useState([]);
@@ -148,7 +165,7 @@ const AddGeneralPolicy = () => {
     await handleStepNavigation(stepNumber);
   };
 
-  const onSubmit = (formData) => {
+  const onSubmit = async (formData) => {
     const data = {
       ...formData,
       domain: domain_name,
@@ -158,11 +175,15 @@ const AddGeneralPolicy = () => {
       outgoing_exception_emails: outgoingEmails,
     };
 
+    const created = { domain_name, policy_name: data.policy_name };
+    if (!(await assignment.prepareCreate(created))) return;
+
     mutate(
       { org_id: organization_id, data },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "General Policy created successfully");
+          await assignment.linkCreated(created);
           navigate(-1);
         },
         onError: (error) => {
@@ -192,6 +213,7 @@ const AddGeneralPolicy = () => {
     watch,
     domain_name,
     formData: getValues(),
+    assignment,
     // Exception lists
     incomingDomains,
     setIncomingDomains,
@@ -219,7 +241,7 @@ const AddGeneralPolicy = () => {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Create General Policy"
       showRequiredNote={true}
       allowStepNavigation={true}

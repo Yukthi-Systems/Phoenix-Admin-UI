@@ -31,6 +31,10 @@ import StepperFormLayout from "@/components/layouts/FormLayout";
 import PolicyInformationStep from "./steps/PolicyInfoStep";
 import GeoIPRestrictions from "./steps/GeoIPRestrictions";
 import PreviewStep from "./steps/PreviewStep";
+import PolicyAssignStep, {
+  PolicyAssignSummary,
+} from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -43,6 +47,12 @@ const STEPS = [
     id: "restrictions",
     label: "Restrictions",
     description: "Geo & IP",
+    fields: [],
+  },
+  {
+    id: "assign",
+    label: "Assign",
+    description: "Identities (optional)",
     fields: [],
   },
   {
@@ -64,7 +74,13 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <GeoIPRestrictions {...props} />,
-  3: (props) => <PreviewStep {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
+  4: (props) => (
+    <>
+      <PreviewStep {...props} />
+      <PolicyAssignSummary assignment={props.assignment} />
+    </>
+  ),
 };
 
 const AddRestrictionPolicy = () => {
@@ -72,6 +88,7 @@ const AddRestrictionPolicy = () => {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("restriction");
   const [geoList, setGeoList] = useState([]);
   const [ipList, setIpList] = useState([]);
 
@@ -136,17 +153,21 @@ const AddRestrictionPolicy = () => {
     await handleStepNavigation(stepNumber);
   };
 
-  const onSubmit = (formData) => {
+  const onSubmit = async (formData) => {
     const data = {
       ...formData,
       geo_restrictions: geoList,
       ip_restrictions: ipList,
     };
+    const created = { policy_name: data.policy_name };
+    if (!(await assignment.prepareCreate(created))) return;
+
     mutate(
       { org_id: organization_id, data },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "Restriction Policy created successfully");
+          await assignment.linkCreated(created);
           navigate(-1);
         },
         onError: (error) => {
@@ -175,6 +196,7 @@ const AddRestrictionPolicy = () => {
     control,
     watch,
     formData: getValues(),
+    assignment,
     geoList,
     setGeoList,
     ipList,
@@ -197,7 +219,7 @@ const AddRestrictionPolicy = () => {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Create Restrictions Policy"
       showRequiredNote={true}
       allowStepNavigation={true}

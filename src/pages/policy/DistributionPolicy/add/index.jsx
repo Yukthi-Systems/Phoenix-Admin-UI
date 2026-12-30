@@ -31,6 +31,10 @@ import MailInfoStep from "./stepper/MailInfoStep";
 import StepperFormLayout from "@/components/layouts/FormLayout";
 import PreviewStep from "./stepper/PreviewStep";
 import AccessDenied from "@/components/common/AccessDenied";
+import PolicyAssignStep, {
+  PolicyAssignSummary,
+} from "@/components/common/PolicyAssignStep";
+import { usePolicyAssignment } from "@/hooks/usePolicyAssignment";
 
 const STEPS = [
   {
@@ -43,6 +47,12 @@ const STEPS = [
     id: "additional",
     label: "Additional",
     description: "Additional",
+    fields: [],
+  },
+  {
+    id: "assign",
+    label: "Assign",
+    description: "Mailboxes (optional)",
     fields: [],
   },
   {
@@ -63,7 +73,13 @@ const getRequiredFieldsForStep = (stepIndex) => {
 const STEP_RENDERER = {
   1: (props) => <PolicyInformationStep {...props} />,
   2: (props) => <MailInfoStep {...props} />,
-  3: (props) => <PreviewStep {...props} />,
+  3: (props) => <PolicyAssignStep {...props} />,
+  4: (props) => (
+    <>
+      <PreviewStep {...props} />
+      <PolicyAssignSummary assignment={props.assignment} />
+    </>
+  ),
 };
 
 function AddDistributionPolicy() {
@@ -72,6 +88,7 @@ function AddDistributionPolicy() {
   const { permissions = [] } = useAtomValue(userProfileAtom) || {};
   const navigate = useNavigate();
   const toast = useToastify();
+  const assignment = usePolicyAssignment("distribution");
   const [externalList, setExternalList] = useState([]);
   const [internalList, setInternalList] = useState([]);
   const [specificEmails, setSpecificEmails] = useState([]);
@@ -148,7 +165,7 @@ function AddDistributionPolicy() {
     await handleStepNavigation(stepNumber);
   };
 
-  const onSubmit = (formData) => {
+  const onSubmit = async (formData) => {
     if (!validateMembers()) return;
     const data = {
       ...formData,
@@ -157,11 +174,15 @@ function AddDistributionPolicy() {
       external_members: externalList,
       specific_emails: specificEmails,
     };
+    const created = { domain_name, policy_name: data.policy_name };
+    if (!(await assignment.prepareCreate(created))) return;
+
     mutate(
       { org_id: organization_id, data },
       {
-        onSuccess: () => {
+        onSuccess: async () => {
           toast("success", "Distribution Policy created successfully");
+          await assignment.linkCreated(created);
           navigate(-1);
         },
         onError: (error) => {
@@ -191,6 +212,7 @@ function AddDistributionPolicy() {
     watch,
     domain_name,
     formData: getValues(),
+    assignment,
     externalList,
     setExternalList,
     internalList,
@@ -215,7 +237,7 @@ function AddDistributionPolicy() {
       onPrevious={() => handleStepNavigation(Math.max(currentStep - 1, 1))}
       onStepClick={handleStepClick}
       onSubmit={handleSubmit(onSubmit)}
-      isPending={isPending}
+      isPending={isPending || assignment.isBusy}
       submitLabel="Create Distribution Policy"
       showRequiredNote={true}
       allowStepNavigation={true}
