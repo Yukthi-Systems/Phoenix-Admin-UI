@@ -53,6 +53,7 @@ const STEPS = [
       "hybrid_connector_properties.fqdn",
       "hybrid_connector_properties.ipv4",
       "hybrid_connector_properties.port",
+      "save_email_copy_to_ids",
     ],
   },
   {

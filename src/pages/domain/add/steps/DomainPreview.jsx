@@ -176,6 +176,11 @@ const DomainPreviewStep = ({ formData, watch }) => {
               </div>
             )}
           </div>
+
+          <PreviewItem
+            label="Save Email Copy To"
+            value={formData.save_email_copy_to_ids?.join(", ") || "Not set"}
+          />
         </div>
       </PreviewSection>
 

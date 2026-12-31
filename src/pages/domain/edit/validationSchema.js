@@ -18,6 +18,7 @@
 // Updated validationSchema.js for Edit Domain
 
 import * as yup from "yup";
+import { findInvalidEmail } from "@/utils/domainUtils";
 
 const hybridConnectorPropertiesSchema = yup.object({
   description: yup.string().required("Description is required"),
@@ -285,6 +286,17 @@ export const domainFormSchema = yup.object().shape({
           .nullable()
           .transform(() => null)
           .oneOf([null]),
+    }),
+
+  // Checked as a whole list (not per item) so the message shows on the field.
+  save_email_copy_to_ids: yup
+    .array()
+    .of(yup.string())
+    .test("valid-emails", function (value) {
+      const invalid = findInvalidEmail(value);
+      return invalid
+        ? this.createError({ message: `Invalid email address: ${invalid}` })
+        : true;
     }),
 
   spam_destination_properties: yup.object().shape({

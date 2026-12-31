@@ -46,6 +46,7 @@ export const domainDefaultValues = {
     ipv6: "",
     port: 25,
   },
+  save_email_copy_to_ids: [],
   spam_destination: "SPAM",
   // delete_spam: false,
   spam_destination_properties: {

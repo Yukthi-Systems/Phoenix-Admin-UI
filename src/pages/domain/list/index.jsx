@@ -958,6 +958,10 @@ const ListDomains = () => {
           ],
         },
 
+        // Not carried over: the copy can belong to another organization, whose
+        // mail must not go to the source domain's addresses unnoticed.
+        save_email_copy_to_ids: [],
+
         // Spam settings
         spam_destination: domainData.spam_destination || "Folder",
         spam_destination_properties: {

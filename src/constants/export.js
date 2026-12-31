@@ -358,6 +358,13 @@ export const FIELD_MAPPINGS = {
       width: 12,
     },
     {
+      key: "save_email_copy_to_ids",
+      header: "Save Email Copy To",
+      type: "array",
+      width: 35,
+      transform: joinList,
+    },
+    {
       key: "spam_destination",
       header: "Spam Destination",
       type: "string",

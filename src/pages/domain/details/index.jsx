@@ -717,6 +717,12 @@ const DomainDetails = () => {
                       </span>
                     </div>
                   )}
+                  <InfoItem
+                    label="Save Email Copy To"
+                    value={
+                      domain?.save_email_copy_to_ids?.join(", ") || "Not set"
+                    }
+                  />
                 </InfoCard>
 
                 <InfoCard icon={Key} title="Password Policy">

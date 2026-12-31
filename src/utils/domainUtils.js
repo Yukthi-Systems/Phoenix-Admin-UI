@@ -66,6 +66,8 @@ export const normalizeDomainDetailsForForm = (domain) => {
           ? domain.connector_properties.port
           : 25,
     },
+    // null on domains saved before this field existed; the API only takes a list.
+    save_email_copy_to_ids: domain?.save_email_copy_to_ids || [],
     spam_destination: domain?.spam_destination || "Folder",
     spam_destination_properties: {
       description: domain?.spam_destination_properties?.description || "",
@@ -75,3 +77,9 @@ export const normalizeDomainDetailsForForm = (domain) => {
     },
   };
 };
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** The first entry that is not an email address, or undefined. */
+export const findInvalidEmail = (emails) =>
+  (emails || []).find((email) => !EMAIL_REGEX.test(email));

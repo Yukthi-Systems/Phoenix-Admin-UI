@@ -18,6 +18,7 @@
 import { Info } from "lucide-react";
 import { Input } from "@/components/common/Inputs";
 import { Switch } from "@/components/common/Switch";
+import SaveEmailCopySection from "../../SaveEmailCopySection";
 
 const DomainPropertiesStep = ({ register, errors, control, watch }) => {
   const enableHybridMode = watch("enable_hybrid_mode");
@@ -29,7 +30,8 @@ const DomainPropertiesStep = ({ register, errors, control, watch }) => {
           Domain Properties
         </h3>
         <p className="text-muted-foreground mt-1 text-sm">
-          Configure advanced domain settings including hybrid mode
+          Configure advanced domain settings including hybrid mode and email
+          copies
         </p>
       </div>
 
@@ -109,6 +111,8 @@ const DomainPropertiesStep = ({ register, errors, control, watch }) => {
           </div>
         </div>
       </fieldset>
+
+      <SaveEmailCopySection control={control} errors={errors} />
     </div>
   );
 };

@@ -15,6 +15,8 @@
  * <https://www.gnu.org/licenses/>.
  */
 
+import { findInvalidEmail } from "@/utils/domainUtils";
+import { splitListInput } from "@/utils/textUtils";
 import { ALLOWED_EXTENSIONS, GLOBAL_BLOCKED } from "./blockedFileTypes";
 import { generateSecretCode } from "@/utils/secretCode";
 import {
@@ -930,6 +932,25 @@ export const IMPORT_FIELD_MAPPINGS = {
       },
     },
 
+    {
+      key: "save_email_copy_to_ids",
+      header: "Save Email Copy To",
+      csvHeader: "Save Email Copy To",
+      type: "array",
+      required: false,
+      // The backend's create default for this field is broken, so an empty
+      // list has to be sent rather than leaving the field out.
+      alwaysSend: true,
+      width: 35,
+      sampleValue: "",
+      sampleValue2: "archive@company.org, audit@company.org",
+      transform: splitListInput,
+      validate: (value) => {
+        const invalid = findInvalidEmail(value);
+        if (invalid) throw new Error(`Invalid email format: ${invalid}`);
+        return value;
+      },
+    },
     {
       key: "spam_destination",
       header: "Spam Destination",
