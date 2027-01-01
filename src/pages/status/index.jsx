@@ -15,6 +15,7 @@
  * <https://www.gnu.org/licenses/>.
  */
 
+import { formatLabel } from "@/utils/textUtils";
 import {
   AlertCircle,
   AlertTriangle,
@@ -257,15 +258,23 @@ const StatusPage = () => {
           />
           <div className="min-w-0 flex-1 space-y-2">
             {/* Title & Badges */}
-            <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2">
               <h3 className="text-card-foreground text-sm font-semibold leading-tight">
                 {item.title}
               </h3>
-              <div className="flex flex-shrink-0 gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <span
                   className={`${config.badge} rounded px-2 py-0.5 text-xs font-semibold`}
                 >
-                  {item.severity}
+                  Type: {formatLabel(item.type) || "General"}
+                </span>
+                <span
+                  className={`${config.badge} rounded px-2 py-0.5 text-xs font-semibold`}
+                >
+                  Severity:
+                  <span className="ml-1 capitalize">
+                    {item.severity?.toLowerCase()}
+                  </span>
                 </span>
                 {statusType === "active" && (
                   <span className="bg-success/20 text-success border border-success/30 rounded px-2 py-0.5 text-xs font-semibold">

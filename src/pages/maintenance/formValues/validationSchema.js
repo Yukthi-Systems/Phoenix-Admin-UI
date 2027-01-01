@@ -18,6 +18,13 @@
 // formValues/validationSchema.js
 import * as yup from "yup";
 
+// How far in the past a start time may be, so that a start of "now" is still
+// valid once the rest of the form has been filled in.
+const START_TIME_GRACE_MS = 60 * 60 * 1000;
+
+export const getEarliestStartTime = () =>
+  new Date(Date.now() - START_TIME_GRACE_MS);
+
 export const maintenanceSchema = yup.object({
   title: yup
     .string()
@@ -52,10 +59,14 @@ export const maintenanceSchema = yup.object({
   start_time: yup
     .string()
     .required("Start time is required")
-    .test("is-future", "Start time must be in the future", function (value) {
-      if (!value) return false;
-      return new Date(value) > new Date();
-    }),
+    .test(
+      "is-not-past",
+      "Start time can't be more than 1 hour in the past",
+      function (value) {
+        if (!value) return false;
+        return new Date(value) >= getEarliestStartTime();
+      },
+    ),
 
   end_time: yup
     .string()

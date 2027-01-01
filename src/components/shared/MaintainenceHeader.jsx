@@ -31,6 +31,7 @@ import { useNavigate } from "react-router-dom";
 import { parseISO, isAfter } from "date-fns";
 import { dismissedAlertsAtom } from "@/store/maintainence";
 import { useUserTimezone } from "@/hooks/useTimezone";
+import { formatLabel } from "@/utils/textUtils";
 
 const MaintenanceHeaderAlert = ({ statusData }) => {
   const [dismissedAlerts, setDismissedAlerts] = useAtom(dismissedAlertsAtom);
@@ -169,15 +170,24 @@ const MaintenanceHeaderAlert = ({ statusData }) => {
                 </h3>
 
                 <span
-                  className={`${statusBadgeColor} inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-bold tracking-wide uppercase`}
+                  className={`${statusBadgeColor} inline-flex items-center rounded-md px-2.5 py-0.5 text-xs font-bold`}
                 >
                   {statusLabel}
                 </span>
 
                 <span
-                  className={`${config.textColor} inline-flex items-center rounded-md border ${config.borderColor} bg-card px-2.5 py-0.5 text-xs font-semibold tracking-wide uppercase`}
+                  className={`${config.textColor} inline-flex items-center rounded-md border ${config.borderColor} bg-card px-2.5 py-0.5 text-xs font-semibold`}
                 >
-                  {currentAlert.severity}
+                  Type: {formatLabel(currentAlert.type) || "General"}
+                </span>
+
+                <span
+                  className={`${config.textColor} inline-flex items-center rounded-md border ${config.borderColor} bg-card px-2.5 py-0.5 text-xs font-semibold`}
+                >
+                  Severity:
+                  <span className="ml-1 capitalize">
+                    {currentAlert.severity?.toLowerCase()}
+                  </span>
                 </span>
               </div>
 
@@ -205,14 +215,6 @@ const MaintenanceHeaderAlert = ({ statusData }) => {
                       </span>
                       <span className="text-card-foreground font-mono">
                         {formatUserDateTable(currentAlert.end_time)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-muted-foreground font-medium">
-                        Type:
-                      </span>
-                      <span className="text-card-foreground">
-                        {currentAlert.type}
                       </span>
                     </div>
                   </div>

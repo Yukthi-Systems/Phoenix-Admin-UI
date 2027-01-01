@@ -21,7 +21,10 @@ import { useAtomValue } from "jotai";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router-dom";
 import { yupResolver } from "@hookform/resolvers/yup";
-import { maintenanceSchema } from "../formValues/validationSchema";
+import {
+  getEarliestStartTime,
+  maintenanceSchema,
+} from "../formValues/validationSchema";
 import Breadcrumbs from "@/components/common/Breadcrumbs";
 import { BackButton, SubmitButton } from "@/components/common/Buttons";
 import { FormHeader } from "@/components/common/labels";
@@ -178,11 +181,6 @@ function AddMaintenanceStatus() {
     { value: "CRITICAL", label: "Critical" },
   ];
 
-  // Get current date for minDate (prevent selecting past dates)
-  const getCurrentDate = () => {
-    return new Date();
-  };
-
   if (!permissions.includes("maintenance:create"))
     return (
       <AccessDenied content="You don't have permission to create maintenance status" />
@@ -332,7 +330,8 @@ function AddMaintenanceStatus() {
                       isRequired={true}
                       error={getDateRangeError()}
                       info="Select the start and end date/time for maintenance"
-                      minDate={getCurrentDate()}
+                      minDate={getEarliestStartTime()}
+                      showNowButton={true}
                       disabledFutureDates={false}
                       autoApply={true}
                       isClearable={true}

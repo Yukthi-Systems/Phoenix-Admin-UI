@@ -63,6 +63,8 @@ const DateTimeRangePicker = ({
   defaultStartTime = DEFAULT_START_TIME,
   defaultEndTime = DEFAULT_END_TIME,
   resetTimesOnClear = false,
+  // Shows a "Now" button that starts the range at the current time.
+  showNowButton = false,
   ...props
 }) => {
   const { userTimezone } = useUserTimezone();
@@ -279,6 +281,21 @@ const DateTimeRangePicker = ({
     if (onValidation) onValidation("");
   };
 
+  // Start now; keep the chosen end if it is still ahead, else use one hour.
+  const handleNow = () => {
+    const from = new Date();
+    from.setSeconds(0, 0);
+    const to =
+      isValidDate(selected?.to) && selected.to > new Date()
+        ? selected.to
+        : new Date(from.getTime() + 60 * 60 * 1000);
+
+    const error = validateDateRange(from, to);
+    setValidationError(error);
+    if (onValidation) onValidation(error);
+    if (!error) onChange({ startDate: from, endDate: to });
+  };
+
   const getDisplayValue = () => {
     if (!selected?.from && !selected?.to) return placeholder;
 
@@ -367,6 +384,17 @@ const DateTimeRangePicker = ({
               <Calendar className="w-4 h-4 text-muted-foreground" />
             </div>
           </button>
+          {showNowButton && (
+            <button
+              type="button"
+              onClick={handleNow}
+              disabled={disabled}
+              title="Set the start to the current time"
+              className="border-border bg-background text-primary hover:bg-primary/10 focus:border-primary flex-shrink-0 cursor-pointer rounded-md border px-4 text-sm font-medium transition-colors focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Now
+            </button>
+          )}
         </div>
 
         {isOpen && (

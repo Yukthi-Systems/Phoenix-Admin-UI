@@ -22,6 +22,7 @@ import {
   showMaintenancePopupAtom,
 } from "@/store/maintainence";
 import { useUserTimezone } from "@/hooks/useTimezone";
+import { formatLabel } from "@/utils/textUtils";
 import { parseISO, isAfter } from "date-fns";
 import { useNavigate } from "react-router-dom";
 
@@ -191,12 +192,15 @@ const MaintenancePopup = ({ statusData }) => {
                       <span
                         className={`${config.textColor} inline-flex items-center rounded-full border ${config.borderColor} px-2.5 py-0.5 text-xs font-medium`}
                       >
-                        {status.type}
+                        Type: {formatLabel(status.type) || "General"}
                       </span>
                       <span
                         className={`${config.textColor} inline-flex items-center rounded-full border ${config.borderColor} px-2.5 py-0.5 text-xs font-medium`}
                       >
-                        {status.severity}
+                        Severity:
+                        <span className="ml-1 capitalize">
+                          {status.severity?.toLowerCase()}
+                        </span>
                       </span>
                     </div>
 

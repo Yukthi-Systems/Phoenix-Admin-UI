@@ -54,3 +54,22 @@ export const splitListInput = (text) =>
     .split(/[\s,;]+/)
     .map((item) => item.trim())
     .filter(Boolean);
+
+/**
+ * Formats free text or enum-style values for display:
+ * "TEST" -> "Test", "DATABASE_UPGRADE" -> "Database Upgrade".
+ * All-caps words of up to 3 letters are kept as acronyms (API, DNS).
+ * @param {string} value - Raw value
+ * @returns {string} - The display label
+ */
+export const formatLabel = (value) =>
+  String(value ?? "")
+    .split(/[\s_]+/)
+    .filter(Boolean)
+    .map((word) => {
+      const isAllCaps = word === word.toUpperCase();
+      if (isAllCaps && word.length <= 3) return word;
+      const rest = word.slice(1);
+      return word[0].toUpperCase() + (isAllCaps ? rest.toLowerCase() : rest);
+    })
+    .join(" ");
